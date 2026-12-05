@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quest To-Do • RPG Pessoal</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- HUD DO PERSONAGEM -->
+    <header class="hud-card" aria-label="Status do Personagem">
+      <div class="hud-top">
+        <div class="hud-identity">
+          <div class="avatar-badge" id="hud-nivel-badge">Nv. 1</div>
+          <div>
+            <div class="nome-row">
+              <h1 id="hud-nome">Aventureiro</h1>
+              <button type="button" id="btn-editar-nome" class="btn-icon" title="Editar nome">✏️</button>
+            </div>
+            <div class="patente-row">
+              <span class="patente-pill" id="hud-patente">Recruta</span>
+              <span class="muted-text" id="hud-proxima-patente"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="credits-box" title="Saldo de Créditos de Lazer">
+          <span class="credits-label">Créditos de Lazer</span>
+          <strong class="credits-value" id="hud-creditos">0</strong>
+        </div>
+      </div>
+
+      <div class="xp-bar-wrapper">
+        <div class="xp-bar-labels">
+          <span id="hud-xp-texto">0 XP total</span>
+          <span id="hud-xp-nivel">0 / 100 XP no nível</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="hud-xp-barra" style="width: 0%"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- NAVEGAÇÃO POR ABAS -->
+    <nav class="tabs-nav" aria-label="Seções principais">
+      <button type="button" class="tab-btn active" data-tab="quests">⚔️ Quests</button>
+      <button type="button" class="tab-btn" data-tab="atributos">🛡️ Atributos &amp; Ranking</button>
+      <button type="button" class="tab-btn" data-tab="loja">🍺 Loja de Lazer</button>
+      <button type="button" class="tab-btn" data-tab="historico">📜 Histórico</button>
+    </nav>
+
+    <!-- ABA: QUESTS -->
+    <main>
+      <section id="tab-quests" class="tab-panel active">
+        <div class="card">
+          <h2>Nova Quest</h2>
+          <form id="form-quest" class="stack-form">
+            <div class="form-grid">
+              <label class="field">
+                <span>Título da Quest *</span>
+                <input type="text" id="quest-titulo" required minlength="2" maxlength="150" placeholder="Ex.: Configurar backup no Ubuntu Server" />
+              </label>
+
+              <label class="field">
+                <span>Atributo *</span>
+                <select id="quest-atributo" required></select>
+              </label>
+            </div>
+
+            <label class="field">
+              <span>Descrição (opcional)</span>
+              <textarea id="quest-descricao" rows="2" maxlength="1000" placeholder="Detalhes da missão..."></textarea>
+            </label>
+
+            <div class="form-grid three-cols">
+              <label class="field">
+                <span>Dificuldade *</span>
+                <select id="quest-dificuldade" required>
+                  <option value="Fácil">Fácil (25 XP / 10 Créd.)</option>
+                  <option value="Média" selected>Média (50 XP / 25 Créd.)</option>
+                  <option value="Difícil">Difícil (100 XP / 60 Créd.)</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>XP Customizado (opcional)</span>
+                <input type="number" id="quest-xp" min="1" max="5000" placeholder="Padrão" />
+              </label>
+
+              <label class="field">
+                <span>Créditos Custom. (opcional)</span>
+                <input type="number" id="quest-creditos" min="0" max="5000" placeholder="Padrão" />
+              </label>
+            </div>
+
+            <button type="submit" class="btn btn-primary">+ Adicionar Quest</button>
+          </form>
+        </div>
+
+        <div class="section-header">
+          <h2>Quadro de Missões</h2>
+          <div class="filter-group">
+            <select id="filtro-status" aria-label="Filtrar por status">
+              <option value="">Todas</option>
+              <option value="pendente" selected>Pendentes</option>
+              <option value="concluída">Concluídas</option>
+            </select>
+            <select id="filtro-atributo" aria-label="Filtrar por atributo">
+              <option value="">Todos os atributos</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="lista-quests" class="cards-list"></div>
+      </section>
+
+      <!-- ABA: ATRIBUTOS & RANKING -->
+      <section id="tab-atributos" class="tab-panel">
+        <div class="card">
+          <h2>Árvore de Atributos</h2>
+          <form id="form-atributo" class="inline-form">
+            <input type="text" id="atributo-nome" required minlength="2" maxlength="60" placeholder="Novo atributo (ex.: Redes, Inglês)" />
+            <button type="submit" class="btn btn-primary">+ Criar</button>
+          </form>
+          <div id="lista-atributos" class="atributos-grid"></div>
+        </div>
+
+        <div class="card">
+          <h2>Trilha de Patentes (Ranking)</h2>
+          <p class="muted-text">Seu nível sobe a cada 100 XP. As patentes exigem marcos progressivamente maiores.</p>
+          <div id="lista-ranking" class="ranking-list"></div>
+        </div>
+      </section>
+
+      <!-- ABA: LOJA DE LAZER -->
+      <section id="tab-loja" class="tab-panel">
+        <div class="card">
+          <h2>Cadastrar Recompensa</h2>
+          <form id="form-recompensa" class="stack-form">
+            <div class="form-grid">
+              <label class="field">
+                <span>Item de Lazer *</span>
+                <input type="text" id="recompensa-titulo" required minlength="2" maxlength="120" placeholder="Ex.: 1h de Jogo" />
+              </label>
+              <label class="field">
+                <span>Custo em Créditos *</span>
+                <input type="number" id="recompensa-custo" required min="1" max="10000" placeholder="Ex.: 30" />
+              </label>
+            </div>
+            <label class="field">
+              <span>Descrição (opcional)</span>
+              <input type="text" id="recompensa-descricao" maxlength="500" placeholder="Ex.: Jogar sem culpa depois das missões" />
+            </label>
+            <button type="submit" class="btn btn-primary">+ Adicionar à Loja</button>
+          </form>
+        </div>
+
+        <div class="section-header">
+          <h2>Loja Pessoal</h2>
+          <span class="muted-text">Saldo disponível: <strong id="loja-saldo">0</strong> créditos</span>
+        </div>
+        <div id="lista-recompensas" class="recompensas-grid"></div>
+      </section>
+
+      <!-- ABA: HISTÓRICO DE XP -->
+      <section id="tab-historico" class="tab-panel">
+        <div class="card">
+          <h2>Diário de Bordo (Histórico de XP)</h2>
+          <div id="lista-historico" class="historico-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- TOAST DE FEEDBACK -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: quest_todo_db
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-quest_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-troque_esta_senha_segura}
+      POSTGRES_DB: ${POSTGRES_DB:-quest_todo_db}
+    volumes:
+      # Volume persistente: garante que os dados sobrevivam à recriação do container
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - quest_network
+    healthcheck:
+      # Verifica se o PostgreSQL já está aceitando conexões antes de subir a API
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-quest_user} -d ${POSTGRES_DB:-quest_todo_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: quest_todo_api
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      # Mapeia porta do host (Ubuntu Server) -> porta do container
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - quest_network
+    volumes:
+      # Em desenvolvimento local, espelha a pasta ./app; em produção no servidor, pode ser removido
+      - ./app:/app/app
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  quest_network:
+    driver: bridge
