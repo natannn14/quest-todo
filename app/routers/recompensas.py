@@ -45,7 +45,7 @@ def resgatar_recompensa(recompensa_id: int, db: Session = Depends(get_db)):
     Resgata um item da loja descontando seu custo do saldo de creditos_lazer do usuário.
     Retorna 400 Bad Request se o saldo for insuficiente.
     """
-    user = _get_current_user(db)
+    user = _get_current_user(db, lock=True)
     recompensa = db.scalar(
         select(Recompensa).where(
             Recompensa.id == recompensa_id,

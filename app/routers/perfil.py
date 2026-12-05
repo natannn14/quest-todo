@@ -16,11 +16,21 @@ from app.schemas.perfil import (
 router = APIRouter(prefix="/api", tags=["Perfil, Atributos e Ranking"])
 
 
-def _get_current_user(db: Session, load_atributos: bool = False) -> User:
-    """Busca o usuário principal do MVP (uso pessoal)."""
+def _get_current_user(
+    db: Session,
+    load_atributos: bool = False,
+    lock: bool = False,
+) -> User:
+    """
+    Busca o usuário principal do MVP (uso pessoal).
+    Quando lock=True, aplica SELECT ... FOR UPDATE para travar a linha do usuário
+    no PostgreSQL até o fim da transação, prevenindo race conditions (TOCTOU).
+    """
     stmt = select(User).order_by(User.id.asc()).limit(1)
     if load_atributos:
         stmt = stmt.options(selectinload(User.atributos))
+    if lock:
+        stmt = stmt.with_for_update()
     user = db.scalar(stmt)
     if user is None:
         raise HTTPException(

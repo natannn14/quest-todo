@@ -114,7 +114,7 @@ def concluir_quest(quest_id: int, db: Session = Depends(get_db)):
     4. Adiciona os créditos de lazer ao saldo do usuário;
     5. Registra o evento na tabela historico_xp.
     """
-    user = _get_current_user(db)
+    user = _get_current_user(db, lock=True)
     quest = db.scalar(
         select(Quest)
         .options(selectinload(Quest.atributo))
