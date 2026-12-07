@@ -4,176 +4,214 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quest To-Do • RPG Pessoal</title>
+  <script>
+    // Aplica o tema salvo antes da primeira pintura (evita "flash" de tema errado)
+    (function () {
+      var salvo = null;
+      try { salvo = localStorage.getItem("quest-theme"); } catch (e) {}
+      var escuro = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = salvo || (escuro ? "dark" : "light");
+    })();
+  </script>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- HUD DO PERSONAGEM -->
-    <header class="hud-card" aria-label="Status do Personagem">
-      <div class="hud-top">
-        <div class="hud-identity">
-          <div class="avatar-badge" id="hud-nivel-badge">Nv. 1</div>
-          <div>
-            <div class="nome-row">
-              <h1 id="hud-nome">Aventureiro</h1>
-              <button type="button" id="btn-editar-nome" class="btn-icon" title="Editar nome">✏️</button>
-            </div>
-            <div class="patente-row">
-              <span class="patente-pill" id="hud-patente">Recruta</span>
-              <span class="muted-text" id="hud-proxima-patente"></span>
-            </div>
-          </div>
-        </div>
-
-        <div class="credits-box" title="Saldo de Créditos de Lazer">
-          <span class="credits-label">Créditos de Lazer</span>
-          <strong class="credits-value" id="hud-creditos">0</strong>
-        </div>
-      </div>
-
-      <div class="xp-bar-wrapper">
-        <div class="xp-bar-labels">
-          <span id="hud-xp-texto">0 XP total</span>
-          <span id="hud-xp-nivel">0 / 100 XP no nível</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-fill" id="hud-xp-barra" style="width: 0%"></div>
-        </div>
-      </div>
+  <div class="app" id="app">
+    <!-- BARRA SUPERIOR (MOBILE) -->
+    <header class="topbar-mobile">
+      <button type="button" class="icon-btn" id="btn-menu" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <span class="topbar-title" id="topbar-titulo">Quest To-Do</span>
     </header>
 
-    <!-- NAVEGAÇÃO POR ABAS -->
-    <nav class="tabs-nav" aria-label="Seções principais">
-      <button type="button" class="tab-btn active" data-tab="quests">⚔️ Quests</button>
-      <button type="button" class="tab-btn" data-tab="atributos">🛡️ Atributos &amp; Ranking</button>
-      <button type="button" class="tab-btn" data-tab="loja">🍺 Loja de Lazer</button>
-      <button type="button" class="tab-btn" data-tab="historico">📜 Histórico</button>
-    </nav>
-
-    <!-- ABA: QUESTS -->
-    <main>
-      <section id="tab-quests" class="tab-panel active">
-        <div class="card">
-          <h2>Nova Quest</h2>
-          <form id="form-quest" class="stack-form">
-            <div class="form-grid">
-              <label class="field">
-                <span>Título da Quest *</span>
-                <input type="text" id="quest-titulo" required minlength="2" maxlength="150" placeholder="Ex.: Configurar backup no Ubuntu Server" />
-              </label>
-
-              <label class="field">
-                <span>Atributo *</span>
-                <select id="quest-atributo" required></select>
-              </label>
-            </div>
-
-            <label class="field">
-              <span>Descrição (opcional)</span>
-              <textarea id="quest-descricao" rows="2" maxlength="1000" placeholder="Detalhes da missão..."></textarea>
-            </label>
-
-            <div class="form-grid three-cols">
-              <label class="field">
-                <span>Dificuldade *</span>
-                <select id="quest-dificuldade" required>
-                  <option value="Fácil">Fácil (25 XP / 10 Créd.)</option>
-                  <option value="Média" selected>Média (50 XP / 25 Créd.)</option>
-                  <option value="Difícil">Difícil (100 XP / 60 Créd.)</option>
-                </select>
-              </label>
-
-              <label class="field">
-                <span>XP Customizado (opcional)</span>
-                <input type="number" id="quest-xp" min="1" max="5000" placeholder="Padrão" />
-              </label>
-
-              <label class="field">
-                <span>Créditos Custom. (opcional)</span>
-                <input type="number" id="quest-creditos" min="0" max="5000" placeholder="Padrão" />
-              </label>
-            </div>
-
-            <button type="submit" class="btn btn-primary">+ Adicionar Quest</button>
-          </form>
-        </div>
-
-        <div class="section-header">
-          <h2>Quadro de Missões</h2>
-          <div class="filter-group">
-            <select id="filtro-status" aria-label="Filtrar por status">
-              <option value="">Todas</option>
-              <option value="pendente" selected>Pendentes</option>
-              <option value="concluída">Concluídas</option>
-            </select>
-            <select id="filtro-atributo" aria-label="Filtrar por atributo">
-              <option value="">Todos os atributos</option>
-            </select>
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar" aria-label="Listas e personagem">
+      <section class="player-card" aria-label="Status do personagem">
+        <div class="player-top">
+          <div class="avatar" id="hud-nivel" title="Nível do personagem">1</div>
+          <div class="player-id">
+            <button type="button" class="player-name" id="btn-editar-nome" title="Editar nome">Aventureiro</button>
+            <button type="button" class="rank-pill" id="btn-patentes" title="Ver trilha de patentes">Recruta</button>
           </div>
         </div>
-
-        <div id="lista-quests" class="cards-list"></div>
-      </section>
-
-      <!-- ABA: ATRIBUTOS & RANKING -->
-      <section id="tab-atributos" class="tab-panel">
-        <div class="card">
-          <h2>Árvore de Atributos</h2>
-          <form id="form-atributo" class="inline-form">
-            <input type="text" id="atributo-nome" required minlength="2" maxlength="60" placeholder="Novo atributo (ex.: Redes, Inglês)" />
-            <button type="submit" class="btn btn-primary">+ Criar</button>
-          </form>
-          <div id="lista-atributos" class="atributos-grid"></div>
+        <div class="xp-row">
+          <span id="hud-xp-nivel">0 / 100 XP</span>
+          <span id="hud-xp-total" class="muted">0 XP total</span>
         </div>
-
-        <div class="card">
-          <h2>Trilha de Patentes (Ranking)</h2>
-          <p class="muted-text">Seu nível sobe a cada 100 XP. As patentes exigem marcos progressivamente maiores.</p>
-          <div id="lista-ranking" class="ranking-list"></div>
+        <div class="progress" role="progressbar" aria-label="XP no nível" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-xp-progress">
+          <div class="progress-fill" id="hud-xp-barra"></div>
+        </div>
+        <div class="player-foot">
+          <span class="muted small" id="hud-proxima-patente"></span>
+          <span class="credits" title="Créditos de Lazer">🪙 <strong id="hud-creditos">0</strong></span>
         </div>
       </section>
 
-      <!-- ABA: LOJA DE LAZER -->
-      <section id="tab-loja" class="tab-panel">
-        <div class="card">
-          <h2>Cadastrar Recompensa</h2>
-          <form id="form-recompensa" class="stack-form">
-            <div class="form-grid">
-              <label class="field">
-                <span>Item de Lazer *</span>
-                <input type="text" id="recompensa-titulo" required minlength="2" maxlength="120" placeholder="Ex.: 1h de Jogo" />
-              </label>
-              <label class="field">
-                <span>Custo em Créditos *</span>
-                <input type="number" id="recompensa-custo" required min="1" max="10000" placeholder="Ex.: 30" />
-              </label>
-            </div>
-            <label class="field">
-              <span>Descrição (opcional)</span>
-              <input type="text" id="recompensa-descricao" maxlength="500" placeholder="Ex.: Jogar sem culpa depois das missões" />
+      <nav class="nav-lists" aria-label="Listas">
+        <button type="button" class="nav-item" data-view="todas">
+          <span class="nav-icon" aria-hidden="true">☀</span>
+          <span class="nav-label">Todas as Quests</span>
+          <span class="nav-count" id="count-todas"></span>
+        </button>
+        <button type="button" class="nav-item" data-view="concluidas">
+          <span class="nav-icon" aria-hidden="true">✓</span>
+          <span class="nav-label">Concluídas</span>
+          <span class="nav-count" id="count-concluidas"></span>
+        </button>
+        <button type="button" class="nav-item" data-view="loja">
+          <span class="nav-icon" aria-hidden="true">🛒</span>
+          <span class="nav-label">Loja de Recompensas</span>
+          <span class="nav-count" id="count-loja"></span>
+        </button>
+
+        <div class="nav-sep" role="separator"></div>
+        <div class="nav-section-title">Atributos</div>
+        <div id="nav-atributos"></div>
+      </nav>
+
+      <form id="form-atributo" class="new-list" autocomplete="off">
+        <span class="new-list-plus" aria-hidden="true">+</span>
+        <input type="text" id="atributo-nome" required minlength="2" maxlength="60" placeholder="Novo atributo" aria-label="Nome do novo atributo" />
+      </form>
+
+      <button type="button" class="theme-toggle" id="btn-tema">
+        <span id="tema-icone" aria-hidden="true">☾</span>
+        <span id="tema-label">Tema escuro</span>
+      </button>
+    </aside>
+    <div class="sidebar-overlay" id="sidebar-overlay" hidden></div>
+
+    <!-- ÁREA PRINCIPAL -->
+    <main class="main" id="main">
+      <header class="list-header">
+        <div class="list-header-row">
+          <div>
+            <h1 id="view-titulo">Todas as Quests</h1>
+            <p class="list-sub" id="view-subtitulo"></p>
+          </div>
+          <button type="button" class="ghost-btn danger" id="btn-excluir-atributo" hidden>Excluir atributo</button>
+        </div>
+        <div class="attr-progress" id="attr-progress" hidden>
+          <div class="progress"><div class="progress-fill" id="attr-xp-barra"></div></div>
+          <span class="muted small" id="attr-xp-texto"></span>
+        </div>
+      </header>
+
+      <!-- VIEW: QUESTS -->
+      <section id="view-quests" class="view">
+        <form id="quick-add" class="quick-add" autocomplete="off">
+          <div class="quick-add-main">
+            <span class="quick-add-plus" aria-hidden="true">+</span>
+            <input type="text" id="quick-titulo" required minlength="2" maxlength="150" placeholder="Adicionar uma quest" aria-label="Título da nova quest" />
+            <button type="submit" class="ghost-btn accent" id="quick-submit">Adicionar</button>
+          </div>
+          <div class="quick-add-opts">
+            <label class="chip-select">
+              <span class="sr-only">Atributo</span>
+              <select id="quick-atributo" aria-label="Atributo"></select>
             </label>
-            <button type="submit" class="btn btn-primary">+ Adicionar à Loja</button>
-          </form>
-        </div>
+            <div class="segmented" role="radiogroup" aria-label="Dificuldade" id="quick-dificuldade">
+              <button type="button" role="radio" data-dif="Fácil" aria-checked="false">Fácil</button>
+              <button type="button" role="radio" data-dif="Média" aria-checked="true" class="active">Média</button>
+              <button type="button" role="radio" data-dif="Difícil" aria-checked="false">Difícil</button>
+            </div>
+            <span class="muted small" id="quick-preview"></span>
+          </div>
+        </form>
 
-        <div class="section-header">
-          <h2>Loja Pessoal</h2>
-          <span class="muted-text">Saldo disponível: <strong id="loja-saldo">0</strong> créditos</span>
-        </div>
-        <div id="lista-recompensas" class="recompensas-grid"></div>
+        <ul class="task-list" id="lista-pendentes"></ul>
+        <div class="empty" id="empty-quests" hidden></div>
+
+        <details class="done-block" id="bloco-concluidas" hidden>
+          <summary><span class="chev" aria-hidden="true">›</span> Concluídas <span id="count-bloco-concluidas"></span></summary>
+          <ul class="task-list" id="lista-concluidas"></ul>
+        </details>
       </section>
 
-      <!-- ABA: HISTÓRICO DE XP -->
-      <section id="tab-historico" class="tab-panel">
-        <div class="card">
-          <h2>Diário de Bordo (Histórico de XP)</h2>
-          <div id="lista-historico" class="historico-list"></div>
-        </div>
+      <!-- VIEW: LOJA -->
+      <section id="view-loja" class="view" hidden>
+        <form id="form-recompensa" class="quick-add" autocomplete="off">
+          <div class="quick-add-main">
+            <span class="quick-add-plus" aria-hidden="true">+</span>
+            <input type="text" id="recompensa-titulo" required minlength="2" maxlength="120" placeholder="Adicionar uma recompensa (ex.: 1h de jogo)" aria-label="Título da recompensa" />
+            <button type="submit" class="ghost-btn accent">Adicionar</button>
+          </div>
+          <div class="quick-add-opts">
+            <label class="chip-input">
+              <span>🪙 Custo</span>
+              <input type="number" id="recompensa-custo" required min="1" max="10000" placeholder="30" />
+            </label>
+            <input type="text" class="chip-text" id="recompensa-descricao" maxlength="500" placeholder="Descrição (opcional)" aria-label="Descrição da recompensa" />
+          </div>
+        </form>
+
+        <ul class="task-list" id="lista-recompensas"></ul>
+        <div class="empty" id="empty-recompensas" hidden>Nenhuma recompensa na loja ainda.</div>
+
+        <h2 class="section-title">Histórico recente de XP</h2>
+        <ul class="hist-list" id="lista-historico"></ul>
+        <div class="empty" id="empty-historico" hidden>Nenhum ganho de XP registrado ainda. Conclua sua primeira quest!</div>
       </section>
     </main>
+
+    <!-- DRAWER DE DETALHES -->
+    <aside class="drawer" id="drawer" role="dialog" aria-modal="false" aria-labelledby="drawer-titulo" hidden>
+      <div class="drawer-head">
+        <button type="button" class="check" id="drawer-check" aria-label="Concluir quest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M7 12.5l3.2 3.2L17 9"></path></svg>
+        </button>
+        <input type="text" id="drawer-titulo" form="drawer-form" class="drawer-title" required minlength="2" maxlength="150" aria-label="Título da quest" />
+        <button type="button" class="icon-btn" id="drawer-fechar" aria-label="Fechar detalhes">✕</button>
+      </div>
+
+      <form id="drawer-form" class="drawer-body">
+        <label class="field">
+          <span>Descrição</span>
+          <textarea id="drawer-descricao" rows="4" maxlength="1000" placeholder="Adicionar observação"></textarea>
+        </label>
+        <label class="field">
+          <span>Atributo</span>
+          <select id="drawer-atributo"></select>
+        </label>
+        <div class="field">
+          <span>Dificuldade</span>
+          <div class="segmented" role="radiogroup" aria-label="Dificuldade" id="drawer-dificuldade">
+            <button type="button" role="radio" data-dif="Fácil">Fácil</button>
+            <button type="button" role="radio" data-dif="Média">Média</button>
+            <button type="button" role="radio" data-dif="Difícil">Difícil</button>
+          </div>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>⭐ XP</span>
+            <input type="number" id="drawer-xp" min="1" max="5000" />
+          </label>
+          <label class="field">
+            <span>🪙 Créditos</span>
+            <input type="number" id="drawer-creditos" min="0" max="5000" />
+          </label>
+        </div>
+        <p class="muted small" id="drawer-aviso" hidden>Quests concluídas não podem ser editadas.</p>
+        <button type="submit" class="primary-btn" id="drawer-salvar">Salvar alterações</button>
+      </form>
+
+      <div class="drawer-foot">
+        <span class="muted small" id="drawer-meta"></span>
+        <button type="button" class="icon-btn danger" id="drawer-excluir" aria-label="Excluir quest" title="Excluir quest">🗑</button>
+      </div>
+    </aside>
   </div>
 
-  <!-- TOAST DE FEEDBACK -->
+  <!-- MODAL: TRILHA DE PATENTES -->
+  <dialog id="modal-patentes" class="modal" aria-labelledby="modal-patentes-titulo">
+    <div class="modal-head">
+      <h2 id="modal-patentes-titulo">Trilha de Patentes</h2>
+      <button type="button" class="icon-btn" id="modal-patentes-fechar" aria-label="Fechar">✕</button>
+    </div>
+    <p class="muted small">Seu nível sobe a cada 100 XP. As patentes exigem marcos progressivamente maiores.</p>
+    <ol class="rank-list" id="lista-patentes"></ol>
+  </dialog>
+
+  <!-- TOASTS -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="/static/app.js"></script>

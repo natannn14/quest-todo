@@ -1,12 +1,32 @@
+// ==========================================================================
+// Quest To-Do — interface estilo Microsoft To Do (JS puro, sem build)
+// ==========================================================================
+
 // Estado global simples da interface
 const state = {
   perfil: null,
   atributos: [],
-  quests: [],
+  quests: [], // todas as quests (pendentes + concluídas); filtradas no cliente por view
   recompensas: [],
   ranking: null,
   historico: [],
+  view: "todas", // "todas" | "concluidas" | "loja" | "atributo:ID"
+  questAberta: null, // id da quest exibida no drawer
+  dificuldadeRapida: "Média",
+  concluindo: new Set(), // ids com conclusão em andamento (evita clique duplo)
 };
+
+// Apenas para pré-visualização na interface; o back-end é quem aplica os valores reais
+const RECOMPENSAS_PADRAO = {
+  "Fácil": { xp: 25, creditos: 10 },
+  "Média": { xp: 50, creditos: 25 },
+  "Difícil": { xp: 100, creditos: 60 },
+};
+
+const PENDENTE = "pendente";
+const CONCLUIDA = "concluída";
+
+const $ = (id) => document.getElementById(id);
 
 // Helper genérico para requisições JSON na mesma origem (sem CORS)
 async function apiFetch(url, options = {}) {
@@ -40,538 +60,847 @@ function showToast(mensagem, tipo = "success") {
   }, 4000);
 }
 
-// Navegação por abas
-function setupTabs() {
-  const buttons = document.querySelectorAll(".tab-btn");
-  const panels = document.querySelectorAll(".tab-panel");
-
-  buttons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const target = btn.dataset.tab;
-      buttons.forEach((b) => b.classList.toggle("active", b === btn));
-      panels.forEach((p) => p.classList.toggle("active", p.id === `tab-${target}`));
-
-      if (target === "historico") {
-        carregarHistorico();
-      } else if (target === "atributos") {
-        carregarRanking();
-      }
-    });
-  });
+// Cria um elemento com classe e texto (sempre via textContent: evita XSS)
+function el(tag, className, texto) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (texto !== undefined && texto !== null) node.textContent = texto;
+  return node;
 }
 
-// Renderização do HUD do Personagem
-function renderHUD() {
+function criarCheckSvg() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const circle = document.createElementNS(ns, "circle");
+  circle.setAttribute("cx", "12");
+  circle.setAttribute("cy", "12");
+  circle.setAttribute("r", "10");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", "M7 12.5l3.2 3.2L17 9");
+  svg.append(circle, path);
+  return svg;
+}
+
+function formatarData(iso) {
+  return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}
+
+function atributoDaView() {
+  if (!state.view.startsWith("atributo:")) return null;
+  const id = Number(state.view.split(":")[1]);
+  return state.atributos.find((a) => a.id === id) || null;
+}
+
+// ==========================================================================
+// Tema claro/escuro
+// ==========================================================================
+
+function aplicarTema(tema) {
+  document.documentElement.dataset.theme = tema;
+  try {
+    localStorage.setItem("quest-theme", tema);
+  } catch (e) {
+    /* localStorage indisponível: apenas não persiste */
+  }
+  const escuro = tema === "dark";
+  $("tema-icone").textContent = escuro ? "☀" : "☾";
+  $("tema-label").textContent = escuro ? "Tema claro" : "Tema escuro";
+}
+
+// ==========================================================================
+// Renderização: sidebar e cartão do jogador
+// ==========================================================================
+
+function renderPlayerCard() {
   const p = state.perfil;
   if (!p) return;
 
-  document.getElementById("hud-nome").textContent = p.nome;
-  document.getElementById("hud-nivel-badge").textContent = `Nv. ${p.nivel}`;
-  document.getElementById("hud-patente").textContent = p.patente_atual;
-  document.getElementById("hud-creditos").textContent = p.creditos_lazer;
-  document.getElementById("loja-saldo").textContent = p.creditos_lazer;
-
-  const proxEl = document.getElementById("hud-proxima-patente");
-  if (p.proxima_patente) {
-    proxEl.textContent = `Faltam ${p.xp_para_proxima_patente} XP para ${p.proxima_patente}`;
-  } else {
-    proxEl.textContent = "Patente máxima alcançada!";
-  }
+  $("hud-nivel").textContent = p.nivel;
+  $("btn-editar-nome").textContent = p.nome;
+  $("btn-patentes").textContent = p.patente_atual;
+  $("hud-creditos").textContent = p.creditos_lazer;
 
   const xpNoNivel = p.xp_total % 100;
-  document.getElementById("hud-xp-texto").textContent = `${p.xp_total} XP total`;
-  document.getElementById("hud-xp-nivel").textContent = `${xpNoNivel} / 100 XP no nível`;
-  document.getElementById("hud-xp-barra").style.width = `${xpNoNivel}%`;
+  $("hud-xp-nivel").textContent = `${xpNoNivel} / 100 XP`;
+  $("hud-xp-total").textContent = `${p.xp_total} XP total`;
+  $("hud-xp-barra").style.width = `${xpNoNivel}%`;
+  $("hud-xp-progress").setAttribute("aria-valuenow", String(xpNoNivel));
+
+  $("hud-proxima-patente").textContent = p.proxima_patente
+    ? `Faltam ${p.xp_para_proxima_patente} XP p/ ${p.proxima_patente}`
+    : "Patente máxima!";
 }
 
-// Popula selects de atributos (formulário de quest e filtro)
-function renderSelectAtributos() {
-  const selectForm = document.getElementById("quest-atributo");
-  const selectFiltro = document.getElementById("filtro-atributo");
-  const filtroAtual = selectFiltro.value;
+function renderSidebar() {
+  const pendentes = state.quests.filter((q) => q.status === PENDENTE);
+  const concluidas = state.quests.filter((q) => q.status === CONCLUIDA);
 
-  selectForm.innerHTML = "";
-  selectFiltro.innerHTML = '<option value="">Todos os atributos</option>';
+  $("count-todas").textContent = pendentes.length || "";
+  $("count-concluidas").textContent = concluidas.length || "";
+  $("count-loja").textContent = state.perfil ? `🪙 ${state.perfil.creditos_lazer}` : "";
 
+  const nav = $("nav-atributos");
+  nav.replaceChildren();
   state.atributos.forEach((attr) => {
-    const opt1 = document.createElement("option");
-    opt1.value = attr.id;
-    opt1.textContent = `${attr.nome} (Nv. ${attr.nivel})`;
-    selectForm.appendChild(opt1);
+    const btn = el("button", "nav-item");
+    btn.type = "button";
+    btn.dataset.view = `atributo:${attr.id}`;
 
-    const opt2 = document.createElement("option");
-    opt2.value = attr.id;
-    opt2.textContent = attr.nome;
-    selectFiltro.appendChild(opt2);
+    const icon = el("span", "nav-icon", "◆");
+    icon.setAttribute("aria-hidden", "true");
+    const label = el("span", "nav-label", attr.nome);
+    const lvl = el("span", "nav-attr-lvl", `Nv ${attr.nivel}`);
+    const qtd = pendentes.filter((q) => q.atributo_id === attr.id).length;
+    const count = el("span", "nav-count", qtd || "");
+
+    btn.append(icon, label, lvl, count);
+    nav.appendChild(btn);
   });
 
-  selectFiltro.value = filtroAtual;
+  document.querySelectorAll(".nav-item").forEach((b) => {
+    const ativo = b.dataset.view === state.view;
+    b.classList.toggle("active", ativo);
+    if (ativo) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+}
+
+// Popula selects de atributo (adição rápida e drawer)
+function renderSelectsAtributos() {
+  const attrView = atributoDaView();
+  [$("quick-atributo"), $("drawer-atributo")].forEach((select) => {
+    const atual = select.value;
+    select.replaceChildren();
+    state.atributos.forEach((attr) => {
+      const opt = el("option", null, attr.nome);
+      opt.value = attr.id;
+      select.appendChild(opt);
+    });
+    if (atual && state.atributos.some((a) => String(a.id) === atual)) {
+      select.value = atual;
+    }
+  });
+  if (attrView) $("quick-atributo").value = attrView.id;
+}
+
+// ==========================================================================
+// Renderização: área principal
+// ==========================================================================
+
+function renderQuestRow(q) {
+  const li = el("li", `task${q.status === CONCLUIDA ? " done" : ""}`);
+  li.dataset.id = q.id;
+  li.tabIndex = 0;
+  li.setAttribute("aria-label", `Quest: ${q.titulo}`);
+  if (state.questAberta === q.id) li.classList.add("selected");
+
+  const check = el("button", "check");
+  check.type = "button";
+  check.appendChild(criarCheckSvg());
+  if (q.status === CONCLUIDA) {
+    check.disabled = true;
+    check.setAttribute("aria-label", "Quest concluída");
+  } else {
+    check.setAttribute("aria-label", `Concluir quest ${q.titulo}`);
+    check.addEventListener("click", (e) => {
+      e.stopPropagation();
+      concluirQuest(q.id);
+    });
+  }
+
+  const body = el("div", "task-body");
+  const title = el("div", "task-title", q.titulo);
+  const meta = el("div", "task-meta");
+
+  if (!state.view.startsWith("atributo:")) {
+    meta.appendChild(el("span", "meta-attr", q.atributo_nome));
+  }
+  const dif = el("span");
+  const dot = el("span", `dif-dot dif-${q.dificuldade}`);
+  dif.append(dot, document.createTextNode(q.dificuldade));
+  meta.appendChild(dif);
+  meta.appendChild(el("span", null, `⭐ +${q.recompensa_xp} XP`));
+  meta.appendChild(el("span", null, `🪙 +${q.recompensa_creditos}`));
+  if (q.descricao) meta.appendChild(el("span", null, "📝"));
+  if (q.status === CONCLUIDA && q.concluida_em) {
+    meta.appendChild(el("span", null, `Concluída ${formatarData(q.concluida_em)}`));
+  }
+
+  body.append(title, meta);
+  li.append(check, body);
+
+  li.addEventListener("click", () => abrirDrawer(q.id));
+  li.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target === li) abrirDrawer(q.id);
+  });
+  return li;
+}
+
+function renderEmpty(container, titulo, texto) {
+  container.replaceChildren(el("strong", null, titulo), document.createTextNode(texto));
+  container.hidden = false;
 }
 
 function renderQuests() {
-  const container = document.getElementById("lista-quests");
-  container.innerHTML = "";
+  const listaPend = $("lista-pendentes");
+  const listaConc = $("lista-concluidas");
+  const bloco = $("bloco-concluidas");
+  const empty = $("empty-quests");
+  listaPend.replaceChildren();
+  listaConc.replaceChildren();
+  empty.hidden = true;
+  bloco.hidden = true;
 
-  if (!state.quests.length) {
-    const empty = document.createElement("div");
-    empty.className = "empty-state";
-    empty.textContent = "Nenhuma quest encontrada para os filtros selecionados.";
-    container.appendChild(empty);
-    return;
+  const attr = atributoDaView();
+  let principais = [];
+  let concluidasBloco = [];
+
+  if (state.view === "concluidas") {
+    principais = state.quests
+      .filter((q) => q.status === CONCLUIDA)
+      .sort((a, b) => new Date(b.concluida_em) - new Date(a.concluida_em));
+  } else {
+    const base = attr ? state.quests.filter((q) => q.atributo_id === attr.id) : state.quests;
+    principais = base.filter((q) => q.status === PENDENTE);
+    if (attr) {
+      concluidasBloco = base
+        .filter((q) => q.status === CONCLUIDA)
+        .sort((a, b) => new Date(b.concluida_em) - new Date(a.concluida_em));
+    }
   }
 
-  state.quests.forEach((q) => {
-    const card = document.createElement("article");
-    card.className = `quest-item ${q.status === "concluída" ? "concluida" : ""}`;
+  principais.forEach((q) => listaPend.appendChild(renderQuestRow(q)));
+  concluidasBloco.forEach((q) => listaConc.appendChild(renderQuestRow(q)));
 
-    const top = document.createElement("div");
-    top.className = "item-top";
-
-    const info = document.createElement("div");
-    const title = document.createElement("div");
-    title.className = "item-title";
-    title.textContent = q.titulo;
-    info.appendChild(title);
-
-    if (q.descricao) {
-      const desc = document.createElement("p");
-      desc.className = "item-desc";
-      desc.textContent = q.descricao;
-      info.appendChild(desc);
-    }
-
-    top.appendChild(info);
-    card.appendChild(top);
-
-    const badges = document.createElement("div");
-    badges.className = "badges-row";
-
-    const diffClass =
-      q.dificuldade === "Fácil"
-        ? "badge-facil"
-        : q.dificuldade === "Média"
-        ? "badge-media"
-        : "badge-dificil";
-
-    const badgeItems = [
-      { text: q.dificuldade, cls: diffClass },
-      { text: q.atributo_nome, cls: "" },
-      { text: `+${q.recompensa_xp} XP`, cls: "" },
-      { text: `+${q.recompensa_creditos} Créd.`, cls: "" },
-      { text: q.status === "concluída" ? "Concluída" : "Pendente", cls: "" },
-    ];
-
-    badgeItems.forEach((b) => {
-      const span = document.createElement("span");
-      span.className = `badge ${b.cls}`;
-      span.textContent = b.text;
-      badges.appendChild(span);
-    });
-
-    card.appendChild(badges);
-
-    const actions = document.createElement("div");
-    actions.className = "item-actions";
-
-    if (q.status === "pendente") {
-      const btnDone = document.createElement("button");
-      btnDone.type = "button";
-      btnDone.className = "btn btn-success";
-      btnDone.textContent = "✓ Concluir Quest";
-      btnDone.addEventListener("click", () => concluirQuest(q.id));
-      actions.appendChild(btnDone);
-    }
-
-    const btnDel = document.createElement("button");
-    btnDel.type = "button";
-    btnDel.className = "btn btn-danger";
-    btnDel.textContent = "Excluir";
-    btnDel.addEventListener("click", () => removerQuest(q.id));
-    actions.appendChild(btnDel);
-
-    card.appendChild(actions);
-    container.appendChild(card);
-  });
-}
-
-function renderAtributos() {
-  const container = document.getElementById("lista-atributos");
-  container.innerHTML = "";
-
-  state.atributos.forEach((attr) => {
-    const card = document.createElement("div");
-    card.className = "attr-item";
-
-    const top = document.createElement("div");
-    top.className = "item-top";
-
-    const title = document.createElement("div");
-    title.className = "item-title";
-    title.textContent = `${attr.nome} • Nível ${attr.nivel}`;
-    top.appendChild(title);
-
-    const btnDel = document.createElement("button");
-    btnDel.type = "button";
-    btnDel.className = "btn-icon";
-    btnDel.title = "Remover atributo";
-    btnDel.textContent = "🗑️";
-    btnDel.addEventListener("click", () => removerAtributo(attr.id));
-    top.appendChild(btnDel);
-
-    card.appendChild(top);
-
-    const xpNoNivel = attr.xp % 100;
-    const labels = document.createElement("div");
-    labels.className = "xp-bar-labels";
-    labels.style.marginTop = "0.5rem";
-    labels.innerHTML = `<span>${attr.xp} XP total</span><span>${xpNoNivel} / 100 XP</span>`;
-    card.appendChild(labels);
-
-    const track = document.createElement("div");
-    track.className = "progress-track";
-    const fill = document.createElement("div");
-    fill.className = "progress-fill";
-    fill.style.width = `${xpNoNivel}%`;
-    track.appendChild(fill);
-    card.appendChild(track);
-
-    container.appendChild(card);
-  });
-}
-
-function renderRanking() {
-  const container = document.getElementById("lista-ranking");
-  container.innerHTML = "";
-  if (!state.ranking) return;
-
-  state.ranking.patentes.forEach((pat) => {
-    const row = document.createElement("div");
-    const isAtual = pat.titulo === state.ranking.patente_atual;
-    row.className = `rank-item ${isAtual ? "atual" : ""}`;
-
-    const left = document.createElement("div");
-    const strong = document.createElement("strong");
-    strong.textContent = pat.titulo;
-    const spanNivel = document.createElement("span");
-    spanNivel.className = "muted-text";
-    spanNivel.textContent = ` (Nível ${pat.nivel})`;
-    left.appendChild(strong);
-    left.appendChild(spanNivel);
-
-    const right = document.createElement("span");
-    right.className = "badge";
-    right.textContent = `${pat.xp_minimo} XP`;
-
-    row.appendChild(left);
-    row.appendChild(right);
-    container.appendChild(row);
-  });
-}
-
-function renderRecompensas() {
-  const container = document.getElementById("lista-recompensas");
-  container.innerHTML = "";
-
-  if (!state.recompensas.length) {
-    const empty = document.createElement("div");
-    empty.className = "empty-state";
-    empty.textContent = "Nenhuma recompensa cadastrada na loja.";
-    container.appendChild(empty);
-    return;
+  if (concluidasBloco.length) {
+    bloco.hidden = false;
+    $("count-bloco-concluidas").textContent = concluidasBloco.length;
   }
+
+  if (!principais.length) {
+    if (state.view === "concluidas") {
+      renderEmpty(empty, "Nada concluído ainda", "Conclua uma quest para vê-la aqui.");
+    } else {
+      renderEmpty(empty, "Tudo em dia! 🎉", "Adicione uma quest acima para ganhar XP e créditos.");
+    }
+  }
+}
+
+function renderLoja() {
+  const lista = $("lista-recompensas");
+  lista.replaceChildren();
+  $("empty-recompensas").hidden = state.recompensas.length > 0;
 
   const saldo = state.perfil ? state.perfil.creditos_lazer : 0;
 
   state.recompensas.forEach((rec) => {
-    const card = document.createElement("div");
-    card.className = "reward-item";
+    const li = el("li", "task reward");
 
-    const top = document.createElement("div");
-    top.className = "item-top";
+    const icon = el("span", "reward-icon", "🎁");
+    icon.setAttribute("aria-hidden", "true");
 
-    const info = document.createElement("div");
-    const title = document.createElement("div");
-    title.className = "item-title";
-    title.textContent = rec.titulo;
-    info.appendChild(title);
+    const body = el("div", "task-body");
+    body.appendChild(el("div", "task-title", rec.titulo));
+    const meta = el("div", "task-meta");
+    if (rec.descricao) meta.appendChild(el("span", null, rec.descricao));
+    meta.appendChild(el("span", null, `Resgatada ${rec.vezes_resgatada}x`));
+    body.appendChild(meta);
 
-    if (rec.descricao) {
-      const desc = document.createElement("p");
-      desc.className = "item-desc";
-      desc.textContent = rec.descricao;
-      info.appendChild(desc);
-    }
-    top.appendChild(info);
-
-    const custo = document.createElement("span");
-    custo.className = "patente-pill";
-    custo.textContent = `${rec.custo_creditos} Créd.`;
-    top.appendChild(custo);
-    card.appendChild(top);
-
-    const meta = document.createElement("p");
-    meta.className = "muted-text";
-    meta.style.marginTop = "0.4rem";
-    meta.textContent = `Resgatada ${rec.vezes_resgatada}x`;
-    card.appendChild(meta);
-
-    const actions = document.createElement("div");
-    actions.className = "item-actions";
+    const side = el("div", "task-side");
+    side.appendChild(el("span", "reward-cost", `🪙 ${rec.custo_creditos}`));
 
     const podeResgatar = saldo >= rec.custo_creditos;
-    const btnBuy = document.createElement("button");
+    const btnBuy = el(
+      "button",
+      `ghost-btn ${podeResgatar ? "accent" : ""}`,
+      podeResgatar ? "Resgatar" : `Faltam ${rec.custo_creditos - saldo}`
+    );
     btnBuy.type = "button";
-    btnBuy.className = `btn ${podeResgatar ? "btn-primary" : "btn-disabled"}`;
-    btnBuy.textContent = podeResgatar ? "Resgatar Recompensa" : "Saldo Insuficiente";
-    btnBuy.addEventListener("click", () => resgatarRecompensa(rec.id));
-    actions.appendChild(btnBuy);
+    btnBuy.addEventListener("click", () => resgatarRecompensa(rec.id, btnBuy));
 
-    const btnDel = document.createElement("button");
+    const btnDel = el("button", "icon-btn danger", "🗑");
     btnDel.type = "button";
-    btnDel.className = "btn btn-danger";
-    btnDel.textContent = "Excluir";
-    btnDel.addEventListener("click", () => removerRecompensa(rec.id));
-    actions.appendChild(btnDel);
+    btnDel.title = "Excluir recompensa";
+    btnDel.setAttribute("aria-label", `Excluir recompensa ${rec.titulo}`);
+    btnDel.addEventListener("click", () => removerRecompensa(rec.id, rec.titulo));
 
-    card.appendChild(actions);
-    container.appendChild(card);
+    side.append(btnBuy, btnDel);
+    li.append(icon, body, side);
+    lista.appendChild(li);
   });
 }
 
 function renderHistorico() {
-  const container = document.getElementById("lista-historico");
-  container.innerHTML = "";
-
-  if (!state.historico.length) {
-    const empty = document.createElement("div");
-    empty.className = "empty-state";
-    empty.textContent = "Nenhum ganho de XP registrado ainda. Conclua sua primeira quest!";
-    container.appendChild(empty);
-    return;
-  }
+  const lista = $("lista-historico");
+  lista.replaceChildren();
+  $("empty-historico").hidden = state.historico.length > 0;
 
   state.historico.forEach((h) => {
-    const item = document.createElement("div");
-    item.className = "hist-item";
+    const li = el("li", "hist-item");
+    const desc = el("div", "hist-desc");
+    desc.appendChild(el("div", null, h.descricao));
+    desc.appendChild(el("div", "muted small", formatarData(h.criado_em)));
 
-    const top = document.createElement("div");
-    top.className = "item-top";
+    const gains = el("div", "hist-gains");
+    gains.appendChild(el("span", "gain-xp", `+${h.xp_ganho} XP`));
+    gains.appendChild(el("span", "gain-cred", `+${h.creditos_ganhos} 🪙`));
 
-    const desc = document.createElement("div");
-    desc.className = "item-title";
-    desc.style.fontSize = "0.95rem";
-    desc.textContent = h.descricao;
-
-    const badges = document.createElement("div");
-    badges.className = "badges-row";
-    badges.style.marginTop = "0";
-    badges.innerHTML = `<span class="badge badge-facil">+${h.xp_ganho} XP</span><span class="badge badge-media">+${h.creditos_ganhos} Créd.</span>`;
-
-    top.appendChild(desc);
-    top.appendChild(badges);
-    item.appendChild(top);
-
-    const data = document.createElement("div");
-    data.className = "muted-text";
-    data.style.marginTop = "0.35rem";
-    data.textContent = new Date(h.criado_em).toLocaleString("pt-BR");
-    item.appendChild(data);
-
-    container.appendChild(item);
+    li.append(desc, gains);
+    lista.appendChild(li);
   });
 }
 
+function renderHeader() {
+  const attr = atributoDaView();
+  const titulo = $("view-titulo");
+  const sub = $("view-subtitulo");
+  const btnExcluirAttr = $("btn-excluir-atributo");
+  const attrProgress = $("attr-progress");
+  btnExcluirAttr.hidden = !attr;
+  attrProgress.hidden = !attr;
+
+  if (attr) {
+    titulo.textContent = attr.nome;
+    sub.textContent = `Nível ${attr.nivel} · ${attr.xp} XP acumulado`;
+    const xpNoNivel = attr.xp % 100;
+    $("attr-xp-barra").style.width = `${xpNoNivel}%`;
+    $("attr-xp-texto").textContent = `${xpNoNivel} / 100 XP`;
+  } else if (state.view === "concluidas") {
+    titulo.textContent = "Concluídas";
+    const n = state.quests.filter((q) => q.status === CONCLUIDA).length;
+    sub.textContent = `${n} quest${n === 1 ? "" : "s"} concluída${n === 1 ? "" : "s"}`;
+  } else if (state.view === "loja") {
+    titulo.textContent = "Loja de Recompensas";
+    sub.textContent = `Saldo disponível: ${state.perfil ? state.perfil.creditos_lazer : 0} créditos`;
+  } else {
+    titulo.textContent = "Todas as Quests";
+    const hoje = new Date().toLocaleDateString("pt-BR", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    });
+    sub.textContent = hoje.charAt(0).toUpperCase() + hoje.slice(1);
+  }
+
+  $("topbar-titulo").textContent = titulo.textContent;
+  document.title = `${titulo.textContent} • Quest To-Do`;
+}
+
+function renderView() {
+  // Atributo removido ou inexistente: volta para "Todas"
+  if (state.view.startsWith("atributo:") && !atributoDaView()) {
+    state.view = "todas";
+  }
+
+  const isLoja = state.view === "loja";
+  $("view-quests").hidden = isLoja;
+  $("view-loja").hidden = !isLoja;
+  $("quick-add").hidden = state.view === "concluidas";
+
+  renderHeader();
+  renderSidebar();
+  renderSelectsAtributos();
+  if (isLoja) {
+    renderLoja();
+    renderHistorico();
+  } else {
+    renderQuests();
+  }
+}
+
+function atualizarPreviewRapido() {
+  const r = RECOMPENSAS_PADRAO[state.dificuldadeRapida];
+  $("quick-preview").textContent = `⭐ +${r.xp} XP · 🪙 +${r.creditos}`;
+}
+
+function marcarSegmented(container, valor) {
+  container.querySelectorAll("button[data-dif]").forEach((b) => {
+    const ativo = b.dataset.dif === valor;
+    b.classList.toggle("active", ativo);
+    b.setAttribute("aria-checked", String(ativo));
+  });
+}
+
+// ==========================================================================
+// Drawer de detalhes
+// ==========================================================================
+
+let drawerOrigem = null;
+let drawerDificuldade = null;
+
+function renderDrawer() {
+  const q = state.quests.find((x) => x.id === state.questAberta);
+  if (!q) {
+    fecharDrawer();
+    return;
+  }
+
+  const concluida = q.status === CONCLUIDA;
+  $("drawer-titulo").value = q.titulo;
+  $("drawer-descricao").value = q.descricao || "";
+  $("drawer-atributo").value = q.atributo_id;
+  $("drawer-xp").value = q.recompensa_xp;
+  $("drawer-creditos").value = q.recompensa_creditos;
+  drawerDificuldade = q.dificuldade;
+  marcarSegmented($("drawer-dificuldade"), q.dificuldade);
+
+  const campos = [
+    $("drawer-titulo"),
+    $("drawer-descricao"),
+    $("drawer-atributo"),
+    $("drawer-xp"),
+    $("drawer-creditos"),
+    $("drawer-salvar"),
+    ...$("drawer-dificuldade").querySelectorAll("button"),
+  ];
+  campos.forEach((c) => (c.disabled = concluida));
+  $("drawer-aviso").hidden = !concluida;
+
+  const check = $("drawer-check");
+  check.classList.toggle("checked", concluida);
+  check.disabled = concluida || state.concluindo.has(q.id);
+  check.setAttribute("aria-label", concluida ? "Quest concluída" : "Concluir quest");
+
+  let meta = `Criada em ${formatarData(q.criada_em)}`;
+  if (q.concluida_em) meta += ` · Concluída em ${formatarData(q.concluida_em)}`;
+  $("drawer-meta").textContent = meta;
+}
+
+function abrirDrawer(questId) {
+  drawerOrigem = document.activeElement;
+  state.questAberta = questId;
+  $("drawer").hidden = false;
+  renderDrawer();
+  document.querySelectorAll(".task[data-id]").forEach((li) => {
+    li.classList.toggle("selected", Number(li.dataset.id) === questId);
+  });
+  const q = state.quests.find((x) => x.id === questId);
+  if (q && q.status === PENDENTE) $("drawer-titulo").focus();
+  else $("drawer-fechar").focus();
+}
+
+function fecharDrawer() {
+  const estavaAberto = !$("drawer").hidden;
+  state.questAberta = null;
+  $("drawer").hidden = true;
+  document.querySelectorAll(".task.selected").forEach((li) => li.classList.remove("selected"));
+  if (estavaAberto && drawerOrigem && document.contains(drawerOrigem)) {
+    drawerOrigem.focus();
+  }
+  drawerOrigem = null;
+}
+
+// ==========================================================================
 // Carregamentos da API
-async function carregarPerfilEAtributos() {
+// ==========================================================================
+
+async function carregarPerfil() {
   const perfil = await apiFetch("/api/perfil");
   state.perfil = perfil;
   state.atributos = perfil.atributos;
-  renderHUD();
-  renderSelectAtributos();
-  renderAtributos();
-  renderRecompensas();
+  renderPlayerCard();
 }
 
 async function carregarQuests() {
-  const status = document.getElementById("filtro-status").value;
-  const atributoId = document.getElementById("filtro-atributo").value;
-  const params = new URLSearchParams();
-  if (status) params.append("status", status);
-  if (atributoId) params.append("atributo_id", atributoId);
-
-  const query = params.toString() ? `?${params.toString()}` : "";
-  state.quests = await apiFetch(`/api/quests${query}`);
-  renderQuests();
+  state.quests = await apiFetch("/api/quests");
 }
 
 async function carregarRecompensas() {
   state.recompensas = await apiFetch("/api/recompensas");
-  renderRecompensas();
-}
-
-async function carregarRanking() {
-  state.ranking = await apiFetch("/api/ranking");
-  renderRanking();
 }
 
 async function carregarHistorico() {
   state.historico = await apiFetch("/api/historico?limit=30");
-  renderHistorico();
 }
 
+async function carregarRanking() {
+  state.ranking = await apiFetch("/api/ranking");
+}
+
+// Recarrega perfil + quests e redesenha tudo
+async function recarregar({ loja = false } = {}) {
+  const tarefas = [carregarPerfil(), carregarQuests()];
+  if (loja || state.view === "loja") tarefas.push(carregarRecompensas(), carregarHistorico());
+  await Promise.all(tarefas);
+  renderView();
+  if (state.questAberta !== null) renderDrawer();
+}
+
+// ==========================================================================
 // Ações do Usuário
+// ==========================================================================
+
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function concluirQuest(questId) {
+  if (state.concluindo.has(questId)) return;
+  state.concluindo.add(questId);
+
+  const quest = state.quests.find((q) => q.id === questId);
+  const row = document.querySelector(`.task[data-id="${questId}"]`);
+  const check = row ? row.querySelector(".check") : null;
+  if (check) check.disabled = true;
+  if (state.questAberta === questId) {
+    $("drawer-check").disabled = true;
+    $("drawer-check").classList.add("checked");
+  }
+
+  // Animação otimista: círculo preenchido, risco no título e "+XP" flutuante
+  if (row) {
+    row.classList.add("completing");
+    if (quest) {
+      const flutuante = el("span", "xp-float", `+${quest.recompensa_xp} XP`);
+      row.appendChild(flutuante);
+      setTimeout(() => flutuante.remove(), 1200);
+    }
+  }
+
   try {
-    const res = await apiFetch(`/api/quests/${questId}/concluir`, { method: "PATCH" });
+    const [res] = await Promise.all([
+      apiFetch(`/api/quests/${questId}/concluir`, { method: "PATCH" }),
+      esperar(550),
+    ]);
+
     let msg = `+${res.xp_ganho} XP e +${res.creditos_ganhos} créditos!`;
     if (res.subiu_nivel_usuario) {
       msg += ` 🎉 Subiu para o Nível ${res.novo_nivel_usuario}!`;
+    } else if (res.subiu_nivel_atributo) {
+      msg += ` ${res.quest.atributo_nome} subiu para o Nv. ${res.novo_nivel_atributo}!`;
     }
     showToast(msg, "success");
-    await Promise.all([carregarPerfilEAtributos(), carregarQuests()]);
+
+    if (row) {
+      row.classList.add("leaving");
+      await esperar(350);
+    }
+    state.concluindo.delete(questId);
+    await recarregar();
+  } catch (err) {
+    state.concluindo.delete(questId);
+    if (row) row.classList.remove("completing");
+    if (check) check.disabled = false;
+    if (state.questAberta === questId) renderDrawer();
+    showToast(err.message, "error");
+  }
+}
+
+async function criarQuestRapida(e) {
+  e.preventDefault();
+  const titulo = $("quick-titulo").value.trim();
+  const atributoId = Number($("quick-atributo").value);
+  if (!atributoId) {
+    showToast("Crie um atributo antes de adicionar quests.", "error");
+    return;
+  }
+
+  try {
+    await apiFetch("/api/quests", {
+      method: "POST",
+      body: JSON.stringify({
+        titulo,
+        atributo_id: atributoId,
+        dificuldade: state.dificuldadeRapida,
+      }),
+    });
+    $("quick-titulo").value = "";
+    showToast("Quest adicionada!", "success");
+    await recarregar();
+    $("quick-titulo").focus();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function salvarQuest(e) {
+  e.preventDefault();
+  const q = state.quests.find((x) => x.id === state.questAberta);
+  if (!q || q.status === CONCLUIDA) return;
+
+  // Envia apenas os campos alterados (o PATCH aplica só o que foi enviado)
+  const payload = {};
+  const titulo = $("drawer-titulo").value.trim();
+  const descricao = $("drawer-descricao").value.trim();
+  const atributoId = Number($("drawer-atributo").value);
+  const xp = Number($("drawer-xp").value);
+  const creditos = Number($("drawer-creditos").value);
+
+  if (titulo !== q.titulo) payload.titulo = titulo;
+  if (descricao !== (q.descricao || "")) payload.descricao = descricao || null;
+  if (atributoId !== q.atributo_id) payload.atributo_id = atributoId;
+  if (drawerDificuldade !== q.dificuldade) payload.dificuldade = drawerDificuldade;
+  if (xp !== q.recompensa_xp) payload.recompensa_xp = xp;
+  if (creditos !== q.recompensa_creditos) payload.recompensa_creditos = creditos;
+
+  if (!Object.keys(payload).length) {
+    showToast("Nenhuma alteração para salvar.", "success");
+    return;
+  }
+
+  try {
+    await apiFetch(`/api/quests/${q.id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+    showToast("Quest atualizada!", "success");
+    await recarregar();
   } catch (err) {
     showToast(err.message, "error");
   }
 }
 
 async function removerQuest(questId) {
+  const q = state.quests.find((x) => x.id === questId);
+  if (!confirm(`Excluir a quest "${q ? q.titulo : questId}"?`)) return;
   try {
     await apiFetch(`/api/quests/${questId}`, { method: "DELETE" });
+    fecharDrawer();
     showToast("Quest removida.", "success");
-    await carregarQuests();
+    await recarregar();
   } catch (err) {
     showToast(err.message, "error");
   }
 }
 
-async function removerAtributo(attrId) {
+async function criarAtributo(e) {
+  e.preventDefault();
+  const input = $("atributo-nome");
+  const nome = input.value.trim();
   try {
-    await apiFetch(`/api/atributos/${attrId}`, { method: "DELETE" });
-    showToast("Atributo removido.", "success");
-    await carregarPerfilEAtributos();
+    const novo = await apiFetch("/api/atributos", {
+      method: "POST",
+      body: JSON.stringify({ nome }),
+    });
+    input.value = "";
+    input.blur();
+    showToast("Atributo criado!", "success");
+    state.view = `atributo:${novo.id}`;
+    salvarView();
+    await recarregar();
   } catch (err) {
     showToast(err.message, "error");
   }
 }
 
-async function resgatarRecompensa(recId) {
+async function removerAtributo() {
+  const attr = atributoDaView();
+  if (!attr) return;
+  if (!confirm(`Excluir o atributo "${attr.nome}"?`)) return;
+  try {
+    await apiFetch(`/api/atributos/${attr.id}`, { method: "DELETE" });
+    showToast("Atributo removido.", "success");
+    state.view = "todas";
+    salvarView();
+    await recarregar();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function resgatarRecompensa(recId, btn) {
+  if (btn) btn.disabled = true;
   try {
     const res = await apiFetch(`/api/recompensas/${recId}/resgatar`, { method: "POST" });
     showToast(res.mensagem, "success");
-    await Promise.all([carregarPerfilEAtributos(), carregarRecompensas()]);
+    await recarregar({ loja: true });
+  } catch (err) {
+    if (btn) btn.disabled = false;
+    showToast(err.message, "error");
+  }
+}
+
+async function criarRecompensa(e) {
+  e.preventDefault();
+  const payload = {
+    titulo: $("recompensa-titulo").value.trim(),
+    custo_creditos: Number($("recompensa-custo").value),
+    descricao: $("recompensa-descricao").value.trim() || null,
+  };
+
+  try {
+    await apiFetch("/api/recompensas", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    e.target.reset();
+    showToast("Item adicionado à Loja!", "success");
+    await recarregar({ loja: true });
+    $("recompensa-titulo").focus();
   } catch (err) {
     showToast(err.message, "error");
   }
 }
 
-async function removerRecompensa(recId) {
+async function removerRecompensa(recId, titulo) {
+  if (!confirm(`Excluir a recompensa "${titulo}" da loja?`)) return;
   try {
     await apiFetch(`/api/recompensas/${recId}`, { method: "DELETE" });
     showToast("Recompensa removida da loja.", "success");
-    await carregarRecompensas();
+    await recarregar({ loja: true });
   } catch (err) {
     showToast(err.message, "error");
   }
 }
 
-// Eventos de Formulário
-function setupForms() {
-  document.getElementById("btn-editar-nome").addEventListener("click", async () => {
-    const atual = state.perfil ? state.perfil.nome : "Aventureiro";
-    const novoNome = prompt("Digite o novo nome do personagem:", atual);
-    if (!novoNome || novoNome.trim().length < 2) return;
+async function editarNome() {
+  const atual = state.perfil ? state.perfil.nome : "Aventureiro";
+  const novoNome = prompt("Digite o novo nome do personagem:", atual);
+  if (!novoNome || novoNome.trim().length < 2) return;
 
+  try {
+    await apiFetch("/api/perfil", {
+      method: "PATCH",
+      body: JSON.stringify({ nome: novoNome.trim() }),
+    });
+    showToast("Nome atualizado!", "success");
+    await carregarPerfil();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function abrirPatentes() {
+  const modal = $("modal-patentes");
+  try {
+    await carregarRanking();
+  } catch (err) {
+    showToast(err.message, "error");
+    return;
+  }
+
+  const lista = $("lista-patentes");
+  lista.replaceChildren();
+  state.ranking.patentes.forEach((pat) => {
+    const atual = pat.titulo === state.ranking.patente_atual;
+    const alcancada = state.ranking.xp_total >= pat.xp_minimo;
+    const li = el("li", `rank-item ${atual ? "atual" : alcancada ? "alcancada" : "bloqueada"}`);
+    const nome = el("span", null, `${alcancada ? "✓ " : "🔒 "}${pat.titulo}`);
+    const req = el("span", "small", `Nv. ${pat.nivel} · ${pat.xp_minimo} XP`);
+    li.append(nome, req);
+    lista.appendChild(li);
+  });
+  modal.showModal();
+}
+
+// ==========================================================================
+// Navegação e eventos
+// ==========================================================================
+
+function salvarView() {
+  try {
+    localStorage.setItem("quest-view", state.view);
+  } catch (e) {
+    /* ignora */
+  }
+}
+
+function abrirSidebar(aberta) {
+  $("app").classList.toggle("sidebar-open", aberta);
+  $("sidebar-overlay").hidden = !aberta;
+  $("btn-menu").setAttribute("aria-expanded", String(aberta));
+}
+
+async function navegar(view) {
+  state.view = view;
+  salvarView();
+  fecharDrawer();
+  abrirSidebar(false);
+  renderView();
+  if (view === "loja") {
     try {
-      await apiFetch("/api/perfil", {
-        method: "PATCH",
-        body: JSON.stringify({ nome: novoNome.trim() }),
-      });
-      showToast("Nome atualizado!", "success");
-      await carregarPerfilEAtributos();
+      await Promise.all([carregarRecompensas(), carregarHistorico()]);
+      renderView();
     } catch (err) {
       showToast(err.message, "error");
     }
+  }
+}
+
+function setupEventos() {
+  // Navegação por listas (delegação de eventos)
+  document.querySelector(".nav-lists").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-view]");
+    if (btn) navegar(btn.dataset.view);
   });
 
-  document.getElementById("form-quest").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const xpVal = document.getElementById("quest-xp").value;
-    const credVal = document.getElementById("quest-creditos").value;
+  $("btn-menu").addEventListener("click", () => abrirSidebar(true));
+  $("sidebar-overlay").addEventListener("click", () => abrirSidebar(false));
 
-    const payload = {
-      titulo: document.getElementById("quest-titulo").value.trim(),
-      descricao: document.getElementById("quest-descricao").value.trim() || null,
-      atributo_id: Number(document.getElementById("quest-atributo").value),
-      dificuldade: document.getElementById("quest-dificuldade").value,
-      recompensa_xp: xpVal ? Number(xpVal) : null,
-      recompensa_creditos: credVal ? Number(credVal) : null,
-    };
+  $("btn-tema").addEventListener("click", () => {
+    const atual = document.documentElement.dataset.theme;
+    aplicarTema(atual === "dark" ? "light" : "dark");
+  });
 
-    try {
-      await apiFetch("/api/quests", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      e.target.reset();
-      showToast("Nova quest adicionada ao quadro!", "success");
-      await carregarQuests();
-    } catch (err) {
-      showToast(err.message, "error");
+  $("btn-editar-nome").addEventListener("click", editarNome);
+  $("btn-patentes").addEventListener("click", abrirPatentes);
+  $("modal-patentes-fechar").addEventListener("click", () => $("modal-patentes").close());
+
+  $("form-atributo").addEventListener("submit", criarAtributo);
+  $("btn-excluir-atributo").addEventListener("click", removerAtributo);
+
+  // Adição rápida
+  $("quick-add").addEventListener("submit", criarQuestRapida);
+  $("quick-dificuldade").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-dif]");
+    if (!b) return;
+    state.dificuldadeRapida = b.dataset.dif;
+    marcarSegmented($("quick-dificuldade"), b.dataset.dif);
+    atualizarPreviewRapido();
+  });
+
+  $("form-recompensa").addEventListener("submit", criarRecompensa);
+
+  // Drawer
+  $("drawer-form").addEventListener("submit", salvarQuest);
+  $("drawer-fechar").addEventListener("click", fecharDrawer);
+  $("drawer-excluir").addEventListener("click", () => {
+    if (state.questAberta !== null) removerQuest(state.questAberta);
+  });
+  $("drawer-check").addEventListener("click", () => {
+    if (state.questAberta !== null) concluirQuest(state.questAberta);
+  });
+  $("drawer-dificuldade").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-dif]");
+    if (!b || b.disabled) return;
+    const q = state.quests.find((x) => x.id === state.questAberta);
+    const anterior = RECOMPENSAS_PADRAO[drawerDificuldade];
+    const nova = RECOMPENSAS_PADRAO[b.dataset.dif];
+    // Se XP/créditos ainda estão no padrão da dificuldade anterior (ou no valor original), acompanham a nova
+    const xpInput = $("drawer-xp");
+    const credInput = $("drawer-creditos");
+    if (q && (Number(xpInput.value) === anterior.xp || Number(xpInput.value) === q.recompensa_xp)) {
+      xpInput.value = nova.xp;
     }
-  });
-
-  document.getElementById("form-atributo").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const nome = document.getElementById("atributo-nome").value.trim();
-    try {
-      await apiFetch("/api/atributos", {
-        method: "POST",
-        body: JSON.stringify({ nome }),
-      });
-      e.target.reset();
-      showToast("Atributo criado!", "success");
-      await carregarPerfilEAtributos();
-    } catch (err) {
-      showToast(err.message, "error");
+    if (q && (Number(credInput.value) === anterior.creditos || Number(credInput.value) === q.recompensa_creditos)) {
+      credInput.value = nova.creditos;
     }
+    drawerDificuldade = b.dataset.dif;
+    marcarSegmented($("drawer-dificuldade"), drawerDificuldade);
   });
 
-  document.getElementById("form-recompensa").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const payload = {
-      titulo: document.getElementById("recompensa-titulo").value.trim(),
-      custo_creditos: Number(document.getElementById("recompensa-custo").value),
-      descricao: document.getElementById("recompensa-descricao").value.trim() || null,
-    };
-
-    try {
-      await apiFetch("/api/recompensas", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      e.target.reset();
-      showToast("Item adicionado à Loja de Lazer!", "success");
-      await carregarRecompensas();
-    } catch (err) {
-      showToast(err.message, "error");
-    }
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if ($("modal-patentes").open) return; // o <dialog> fecha sozinho
+    if (!$("drawer").hidden) fecharDrawer();
+    else if ($("app").classList.contains("sidebar-open")) abrirSidebar(false);
   });
-
-  document.getElementById("filtro-status").addEventListener("change", carregarQuests);
-  document.getElementById("filtro-atributo").addEventListener("change", carregarQuests);
 }
 
 // Inicialização
 document.addEventListener("DOMContentLoaded", async () => {
-  setupTabs();
-  setupForms();
+  aplicarTema(document.documentElement.dataset.theme || "light");
   try {
-    await Promise.all([
-      carregarPerfilEAtributos(),
-      carregarQuests(),
-      carregarRecompensas(),
-      carregarRanking(),
-    ]);
+    state.view = localStorage.getItem("quest-view") || "todas";
+  } catch (e) {
+    state.view = "todas";
+  }
+
+  setupEventos();
+  atualizarPreviewRapido();
+
+  try {
+    await recarregar({ loja: true });
   } catch (err) {
     showToast(`Falha ao carregar dados: ${err.message}`, "error");
   }
