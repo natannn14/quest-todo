@@ -24,6 +24,19 @@ class QuestCreate(BaseModel):
     recompensa_creditos: Optional[int] = Field(default=None, ge=0, le=5000)
 
 
+class QuestUpdate(BaseModel):
+    """
+    Schema de entrada (JSON) para editar parcialmente uma Quest pendente.
+    Todos os campos são opcionais: apenas os enviados no JSON são aplicados.
+    """
+    titulo: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    descricao: Optional[str] = Field(default=None, max_length=1000)
+    dificuldade: Optional[DificuldadeQuest] = None
+    atributo_id: Optional[int] = Field(default=None, gt=0)
+    recompensa_xp: Optional[int] = Field(default=None, ge=1, le=5000)
+    recompensa_creditos: Optional[int] = Field(default=None, ge=0, le=5000)
+
+
 class QuestOut(BaseModel):
     """Schema de saída (JSON) representando uma Quest."""
     id: int

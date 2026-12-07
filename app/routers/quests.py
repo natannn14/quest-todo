@@ -14,6 +14,7 @@ from app.schemas.quest import (
     QuestConclusaoOut,
     QuestCreate,
     QuestOut,
+    QuestUpdate,
 )
 
 router = APIRouter(prefix="/api", tags=["Quests e Histórico de XP"])
@@ -102,6 +103,80 @@ def criar_quest(payload: QuestCreate, db: Session = Depends(get_db)):
     db.refresh(nova_quest)
     nova_quest.atributo = atributo
     return _quest_to_out(nova_quest)
+
+
+@router.patch("/quests/{quest_id}", response_model=QuestOut)
+def editar_quest(quest_id: int, payload: QuestUpdate, db: Session = Depends(get_db)):
+    """
+    Edita parcialmente uma quest pendente (título, descrição, dificuldade, atributo e recompensas).
+    Trava a linha do usuário (FOR UPDATE) para não competir com a conclusão simultânea da quest.
+    """
+    user = _get_current_user(db, lock=True)
+    quest = db.scalar(
+        select(Quest)
+        .options(selectinload(Quest.atributo))
+        .where(Quest.id == quest_id, Quest.user_id == user.id)
+    )
+    if quest is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Quest não encontrada.",
+        )
+
+    if quest.status == StatusQuest.CONCLUIDA:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Não é possível editar uma quest já concluída.",
+        )
+
+    # Apenas os campos efetivamente enviados no JSON
+    dados = payload.model_dump(exclude_unset=True)
+
+    if dados.get("atributo_id") is not None and dados["atributo_id"] != quest.atributo_id:
+        atributo = db.scalar(
+            select(Atributo).where(
+                Atributo.id == dados["atributo_id"],
+                Atributo.user_id == user.id,
+            )
+        )
+        if atributo is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Atributo informado não encontrado.",
+            )
+        quest.atributo = atributo
+
+    if dados.get("titulo") is not None:
+        titulo = dados["titulo"].strip()
+        if len(titulo) < 2:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="O título deve ter ao menos 2 caracteres.",
+            )
+        quest.titulo = titulo
+
+    if "descricao" in dados:
+        descricao = (dados["descricao"] or "").strip()
+        quest.descricao = descricao or None
+
+    nova_dificuldade = dados.get("dificuldade")
+    if nova_dificuldade is not None and nova_dificuldade != quest.dificuldade:
+        quest.dificuldade = nova_dificuldade
+        # Recalcula as recompensas padrão quando não foram informadas explicitamente
+        xp_padrao, creditos_padrao = obter_recompensas_padrao(nova_dificuldade)
+        if dados.get("recompensa_xp") is None:
+            quest.recompensa_xp = xp_padrao
+        if dados.get("recompensa_creditos") is None:
+            quest.recompensa_creditos = creditos_padrao
+
+    if dados.get("recompensa_xp") is not None:
+        quest.recompensa_xp = dados["recompensa_xp"]
+    if dados.get("recompensa_creditos") is not None:
+        quest.recompensa_creditos = dados["recompensa_creditos"]
+
+    db.commit()
+    db.refresh(quest)
+    return _quest_to_out(quest)
 
 
 @router.patch("/quests/{quest_id}/concluir", response_model=QuestConclusaoOut)
