@@ -19,6 +19,8 @@ services:
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
+      # URL DIRETA do Neon (host sem "-pooler"), com ?sslmode=require&channel_binding=require.
+      # As tabelas e os dados iniciais são criados sozinhos no primeiro start (create_all + seed idempotente).
       - key: DATABASE_URL
         sync: false
       - key: AUTH_EMAIL

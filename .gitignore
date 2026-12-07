@@ -1,5 +1,7 @@
-# Variáveis de ambiente locais
+# Variáveis de ambiente locais (nunca versionar): .env, .env.production, .env.local...
 .env
+.env.*
+!.env.example
 
 # Python
 __pycache__/
