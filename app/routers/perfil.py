@@ -1,14 +1,17 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.gamification import calcular_xp_proximo_nivel
 from app.db.database import get_db
-from app.db.models import Atributo, Patente, Quest, User
+from app.db.models import Atributo, HistoricoXP, Patente, Quest, StatusQuest, User
 from app.schemas.perfil import (
     AtributoCreate,
     AtributoOut,
     RankingOut,
+    ResetProgressoIn,
     UserPerfilOut,
     UserUpdate,
 )
@@ -97,6 +100,44 @@ def atualizar_perfil(payload: UserUpdate, db: Session = Depends(get_db)):
     """Atualiza parcialmente o perfil do personagem (neste MVP, apenas o nome)."""
     user = _get_current_user(db, load_atributos=True)
     user.nome = payload.nome.strip()
+    db.commit()
+    db.refresh(user)
+    return _build_perfil_out(db, user)
+
+
+@router.post("/perfil/reset", response_model=UserPerfilOut)
+def resetar_progresso(
+    payload: Optional[ResetProgressoIn] = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Reseta o progresso do personagem em uma única transação atômica:
+    zera XP, nível e créditos do usuário, zera XP/nível de todos os atributos,
+    apaga o histórico de XP e, opcionalmente, as quests já concluídas.
+    """
+    opcoes = payload or ResetProgressoIn()
+    # Trava a linha do usuário: serializa com conclusões de quest e resgates simultâneos
+    user = _get_current_user(db, load_atributos=True, lock=True)
+
+    user.xp_total = 0
+    user.nivel = 1
+    user.creditos_lazer = 0
+
+    db.execute(
+        update(Atributo)
+        .where(Atributo.user_id == user.id)
+        .values(xp=0, nivel=1)
+    )
+    db.execute(delete(HistoricoXP).where(HistoricoXP.user_id == user.id))
+
+    if opcoes.limpar_quests_concluidas:
+        db.execute(
+            delete(Quest).where(
+                Quest.user_id == user.id,
+                Quest.status == StatusQuest.CONCLUIDA,
+            )
+        )
+
     db.commit()
     db.refresh(user)
     return _build_perfil_out(db, user)

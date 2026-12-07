@@ -43,6 +43,11 @@ class UserUpdate(BaseModel):
     nome: str = Field(..., min_length=2, max_length=100, examples=["Natã"])
 
 
+class ResetProgressoIn(BaseModel):
+    """Opções do reset de progresso do personagem."""
+    limpar_quests_concluidas: bool = False
+
+
 class UserPerfilOut(BaseModel):
     """Schema de saída (JSON) completo do perfil do personagem."""
     id: int
