@@ -39,7 +39,8 @@ services:
       - quest_network
     volumes:
       # Em desenvolvimento local, espelha a pasta ./app; em produção no servidor, pode ser removido
-      - ./app:/app/app
+      # ":z" reetiqueta a pasta para o SELinux (Fedora/RHEL) permitir o acesso do container
+      - ./app:/app/app:z
 
 volumes:
   postgres_data:
