@@ -28,6 +28,16 @@ Depois é só abrir **http://localhost:8000** no navegador e entrar com o e-mail
 - Security headers e erros 500 genéricos (sem stack trace).
 - Travas `SELECT ... FOR UPDATE` contra race conditions em XP, créditos e resgates.
 
-## Deploy no Render
+## Deploy (Render + Neon)
 
-O `render.yaml` cria o Web Service (Docker) e um PostgreSQL gerenciado. Para usar: **New → Blueprint** no Render, escolha este repositório e informe `AUTH_EMAIL` e `AUTH_PASSWORD` quando o painel pedir. A `AUTH_SECRET_KEY` é gerada automaticamente.
+- **App:** Render, plano gratuito, Web Service Docker definido no `render.yaml`.
+- **Banco:** PostgreSQL persistente no [Neon](https://neon.tech), plano gratuito, região AWS US East (N. Virginia).
+- **Por que não usar o banco do Render:** o PostgreSQL gratuito do Render expira e apaga os dados.
+
+Passos:
+1. Crie o projeto no Neon e copie a connection string **direta** (sem pooling).
+2. No Render, vá em **New → Blueprint**, escolha este repositório e preencha `DATABASE_URL`, `AUTH_EMAIL` e `AUTH_PASSWORD`. A `AUTH_SECRET_KEY` é gerada automaticamente.
+
+As tabelas e os dados iniciais são criados sozinhos na primeira inicialização.
+
+Para conferir o `TRUSTED_PROXY_HOPS`, erre a senha uma vez e veja o log do Render. A linha `Falha de login | ip=...` deve mostrar o seu IP público.

@@ -1,38 +1,37 @@
-# Blueprint do Render: Web Service (Docker) + PostgreSQL gerenciado.
+# Blueprint do Render: apenas o Web Service (Docker).
+# O banco NÃO é criado aqui de propósito: o PostgreSQL gratuito do Render expira e
+# apaga os dados. Use um PostgreSQL persistente externo (recomendado: Neon, região
+# AWS US East / N. Virginia) e cole a connection string em DATABASE_URL no painel.
+#
 # Uso: Render Dashboard > New > Blueprint > selecione este repositório.
-# Credenciais NÃO ficam aqui: AUTH_EMAIL e AUTH_PASSWORD são pedidas no painel (sync: false)
-# e AUTH_SECRET_KEY é gerada automaticamente pelo Render.
-
-databases:
-  - name: quest-todo-db
-    databaseName: quest_todo_db
-    user: quest_user
-    plan: free
+# Credenciais NÃO ficam aqui: DATABASE_URL, AUTH_EMAIL e AUTH_PASSWORD são pedidas
+# no painel (sync: false) e AUTH_SECRET_KEY é gerada automaticamente pelo Render.
 
 services:
   - type: web
     name: quest-todo
     runtime: docker
     plan: free
+    # Mesma região do banco Neon (AWS us-east-1) para reduzir a latência
+    region: virginia
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: quest-todo-db
-          property: connectionString
-      - key: APP_ENV
-        value: production
-      - key: COOKIE_SECURE
-        value: "true"
-      # O Render coloca um proxy reverso na frente do serviço
-      - key: TRUSTED_PROXY_HOPS
-        value: "1"
-      - key: AUTH_SECRET_KEY
-        generateValue: true
+        sync: false
       - key: AUTH_EMAIL
         sync: false
       - key: AUTH_PASSWORD
         sync: false
+      - key: AUTH_SECRET_KEY
+        generateValue: true
+      - key: APP_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      # Proxies reversos na frente da API; confira nos logs de "Falha de login"
+      # se o IP registrado é o seu IP público (ver README) e ajuste se preciso.
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
