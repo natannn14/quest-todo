@@ -15,8 +15,13 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copia o código da aplicação para o container
 COPY ./app ./app
 
-# Expõe a porta padrão da API FastAPI
+# Executa como usuário sem privilégios (não root)
+RUN useradd --create-home --uid 10001 appuser
+USER appuser
+
+# Porta padrão local; plataformas cloud (Render/Railway/Koyeb) injetam a variável PORT
+ENV PORT=8000
 EXPOSE 8000
 
-# Comando de inicialização com Uvicorn
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Forma shell com exec: expande ${PORT} e mantém o uvicorn como PID 1 (recebe SIGTERM)
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
