@@ -15,7 +15,7 @@
   </script>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
-<body>
+<body class="iniciando">
   <div class="app" id="app">
     <!-- BARRA SUPERIOR (MOBILE) -->
     <header class="topbar-mobile">
@@ -44,6 +44,7 @@
           <span class="muted small" id="hud-proxima-patente"></span>
           <span class="credits" title="Créditos de Lazer">🪙 <strong id="hud-creditos">0</strong></span>
         </div>
+        <button type="button" class="link-btn danger" id="btn-reset">Resetar progresso</button>
       </section>
 
       <nav class="nav-lists" aria-label="Listas">
@@ -73,10 +74,16 @@
         <input type="text" id="atributo-nome" required minlength="2" maxlength="60" placeholder="Novo atributo" aria-label="Nome do novo atributo" />
       </form>
 
-      <button type="button" class="theme-toggle" id="btn-tema">
-        <span id="tema-icone" aria-hidden="true">☾</span>
-        <span id="tema-label">Tema escuro</span>
-      </button>
+      <div class="sidebar-foot">
+        <button type="button" class="theme-toggle" id="btn-tema">
+          <span id="tema-icone" aria-hidden="true">☾</span>
+          <span id="tema-label">Tema escuro</span>
+        </button>
+        <button type="button" class="theme-toggle" id="btn-sair">
+          <span aria-hidden="true">⎋</span>
+          <span>Sair</span>
+        </button>
+      </div>
     </aside>
     <div class="sidebar-overlay" id="sidebar-overlay" hidden></div>
 
@@ -210,6 +217,47 @@
     <p class="muted small">Seu nível sobe a cada 100 XP. As patentes exigem marcos progressivamente maiores.</p>
     <ol class="rank-list" id="lista-patentes"></ol>
   </dialog>
+
+  <!-- MODAL: RESETAR PROGRESSO -->
+  <dialog id="modal-reset" class="modal" aria-labelledby="modal-reset-titulo">
+    <form method="dialog" id="form-reset">
+      <div class="modal-head">
+        <h2 id="modal-reset-titulo">Resetar progresso?</h2>
+      </div>
+      <p class="modal-text">Isto zera seu <strong>XP</strong>, <strong>nível</strong> e <strong>créditos</strong>, zera o XP de todos os atributos e apaga o <strong>histórico de XP</strong>. Não é possível desfazer.</p>
+      <label class="check-label">
+        <input type="checkbox" id="reset-limpar-concluidas" />
+        Também apagar as quests concluídas
+      </label>
+      <label class="field">
+        <span>Digite <strong>RESETAR</strong> para confirmar</span>
+        <input type="text" id="reset-confirmacao" autocomplete="off" />
+      </label>
+      <div class="modal-actions">
+        <button type="submit" class="ghost-btn" value="cancelar">Cancelar</button>
+        <button type="button" class="danger-btn" id="reset-confirmar" disabled>Resetar progresso</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- TELA DE LOGIN -->
+  <section class="login-screen" id="tela-login" hidden aria-labelledby="login-titulo">
+    <form class="login-card" id="form-login" autocomplete="on">
+      <div class="login-logo" aria-hidden="true">⚔️</div>
+      <h1 id="login-titulo">Quest To-Do</h1>
+      <p class="muted">Entre para continuar sua jornada.</p>
+      <label class="field">
+        <span>E-mail</span>
+        <input type="email" id="login-email" name="email" autocomplete="username" required maxlength="254" />
+      </label>
+      <label class="field">
+        <span>Senha</span>
+        <input type="password" id="login-senha" name="password" autocomplete="current-password" required maxlength="256" />
+      </label>
+      <p class="login-erro" id="login-erro" role="alert" hidden></p>
+      <button type="submit" class="primary-btn" id="login-entrar">Entrar</button>
+    </form>
+  </section>
 
   <!-- TOASTS -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>

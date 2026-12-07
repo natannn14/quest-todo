@@ -42,9 +42,22 @@ async function apiFetch(url, options = {}) {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.detail || `Erro HTTP ${response.status}`);
+    const erro = new Error(data.detail || `Erro HTTP ${response.status}`);
+    erro.status = response.status;
+    // Sessão ausente/expirada: mostra a tela de login (exceto na própria tentativa de login)
+    if (response.status === 401 && url !== "/api/auth/login") {
+      erro.naoAutenticado = true;
+      mostrarLogin();
+    }
+    throw erro;
   }
   return data;
+}
+
+// Exibe o erro da API em toast (401 já é tratado pela tela de login)
+function notificarErro(err) {
+  if (err && err.naoAutenticado) return;
+  notificarErro(err);
 }
 
 // Notificações Toast
@@ -229,7 +242,19 @@ function renderQuestRow(q) {
   }
 
   body.append(title, meta);
-  li.append(check, body);
+
+  const side = el("div", "task-side");
+  const btnDel = el("button", "icon-btn danger task-del", "🗑");
+  btnDel.type = "button";
+  btnDel.title = "Excluir quest";
+  btnDel.setAttribute("aria-label", `Excluir quest ${q.titulo}`);
+  btnDel.addEventListener("click", (e) => {
+    e.stopPropagation();
+    removerQuest(q.id);
+  });
+  side.appendChild(btnDel);
+
+  li.append(check, body, side);
 
   li.addEventListener("click", () => abrirDrawer(q.id));
   li.addEventListener("keydown", (e) => {
@@ -582,7 +607,7 @@ async function concluirQuest(questId) {
     if (row) row.classList.remove("completing");
     if (check) check.disabled = false;
     if (state.questAberta === questId) renderDrawer();
-    showToast(err.message, "error");
+    notificarErro(err);
   }
 }
 
@@ -609,7 +634,7 @@ async function criarQuestRapida(e) {
     await recarregar();
     $("quick-titulo").focus();
   } catch (err) {
-    showToast(err.message, "error");
+    notificarErro(err);
   }
 }
 
@@ -646,7 +671,7 @@ async function salvarQuest(e) {
     showToast("Quest atualizada!", "success");
     await recarregar();
   } catch (err) {
-    showToast(err.message, "error");
+    notificarErro(err);
   }
 }
 
@@ -655,11 +680,11 @@ async function removerQuest(questId) {
   if (!confirm(`Excluir a quest "${q ? q.titulo : questId}"?`)) return;
   try {
     await apiFetch(`/api/quests/${questId}`, { method: "DELETE" });
-    fecharDrawer();
+    if (state.questAberta === questId) fecharDrawer();
     showToast("Quest removida.", "success");
     await recarregar();
   } catch (err) {
-    showToast(err.message, "error");
+    notificarErro(err);
   }
 }
 
@@ -679,7 +704,7 @@ async function criarAtributo(e) {
     salvarView();
     await recarregar();
   } catch (err) {
-    showToast(err.message, "error");
+    notificarErro(err);
   }
 }
 
@@ -694,7 +719,7 @@ async function removerAtributo() {
     salvarView();
     await recarregar();
   } catch (err) {
-    showToast(err.message, "error");
+    notificarErro(err);
   }
 }
 
@@ -706,7 +731,7 @@ async function resgatarRecompensa(recId, btn) {
     await recarregar({ loja: true });
   } catch (err) {
     if (btn) btn.disabled = false;
-    showToast(err.message, "error");
+    notificarErro(err);
   }
 }
 
@@ -728,7 +753,7 @@ async function criarRecompensa(e) {
     await recarregar({ loja: true });
     $("recompensa-titulo").focus();
   } catch (err) {
-    showToast(err.message, "error");
+    notificarErro(err);
   }
 }
 
@@ -739,7 +764,7 @@ async function removerRecompensa(recId, titulo) {
     showToast("Recompensa removida da loja.", "success");
     await recarregar({ loja: true });
   } catch (err) {
-    showToast(err.message, "error");
+    notificarErro(err);
   }
 }
 
@@ -756,7 +781,7 @@ async function editarNome() {
     showToast("Nome atualizado!", "success");
     await carregarPerfil();
   } catch (err) {
-    showToast(err.message, "error");
+    notificarErro(err);
   }
 }
 
@@ -765,7 +790,7 @@ async function abrirPatentes() {
   try {
     await carregarRanking();
   } catch (err) {
-    showToast(err.message, "error");
+    notificarErro(err);
     return;
   }
 
@@ -781,6 +806,93 @@ async function abrirPatentes() {
     lista.appendChild(li);
   });
   modal.showModal();
+}
+
+// ==========================================================================
+// Autenticação (login / logout)
+// ==========================================================================
+
+function mostrarLogin() {
+  document.body.classList.remove("iniciando");
+  if (document.body.classList.contains("login-ativo")) return;
+  fecharDrawer();
+  ["modal-patentes", "modal-reset"].forEach((id) => {
+    if ($(id).open) $(id).close();
+  });
+  document.body.classList.add("login-ativo");
+  $("tela-login").hidden = false;
+  $("login-senha").value = "";
+  setTimeout(() => ($("login-email").value ? $("login-senha") : $("login-email")).focus(), 0);
+}
+
+function esconderLogin() {
+  document.body.classList.remove("login-ativo", "iniciando");
+  $("tela-login").hidden = true;
+  $("login-erro").hidden = true;
+}
+
+async function fazerLogin(e) {
+  e.preventDefault();
+  const erroEl = $("login-erro");
+  const botao = $("login-entrar");
+  erroEl.hidden = true;
+  botao.disabled = true;
+  try {
+    await apiFetch("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: $("login-email").value.trim(), senha: $("login-senha").value }),
+    });
+    $("login-senha").value = "";
+    esconderLogin();
+    await recarregar({ loja: true });
+  } catch (err) {
+    erroEl.textContent = err.message;
+    erroEl.hidden = false;
+    $("login-senha").select();
+  } finally {
+    botao.disabled = false;
+  }
+}
+
+async function sair() {
+  try {
+    await apiFetch("/api/auth/logout", { method: "POST" });
+  } catch (err) {
+    /* sessão já inválida: segue para a tela de login */
+  }
+  // Limpa os dados pessoais da memória da página
+  Object.assign(state, { perfil: null, atributos: [], quests: [], recompensas: [], historico: [], ranking: null });
+  mostrarLogin();
+}
+
+// ==========================================================================
+// Resetar progresso
+// ==========================================================================
+
+function abrirReset() {
+  $("reset-confirmacao").value = "";
+  $("reset-limpar-concluidas").checked = false;
+  $("reset-confirmar").disabled = true;
+  $("modal-reset").showModal();
+  $("reset-confirmacao").focus();
+}
+
+async function confirmarReset() {
+  if ($("reset-confirmacao").value.trim().toUpperCase() !== "RESETAR") return;
+  const botao = $("reset-confirmar");
+  botao.disabled = true;
+  try {
+    await apiFetch("/api/perfil/reset", {
+      method: "POST",
+      body: JSON.stringify({ limpar_quests_concluidas: $("reset-limpar-concluidas").checked }),
+    });
+    $("modal-reset").close();
+    showToast("Progresso resetado. Nova jornada começando!", "success");
+    await recarregar({ loja: true });
+  } catch (err) {
+    botao.disabled = false;
+    notificarErro(err);
+  }
 }
 
 // ==========================================================================
@@ -812,7 +924,7 @@ async function navegar(view) {
       await Promise.all([carregarRecompensas(), carregarHistorico()]);
       renderView();
     } catch (err) {
-      showToast(err.message, "error");
+      notificarErro(err);
     }
   }
 }
@@ -833,6 +945,13 @@ function setupEventos() {
   });
 
   $("btn-editar-nome").addEventListener("click", editarNome);
+  $("form-login").addEventListener("submit", fazerLogin);
+  $("btn-sair").addEventListener("click", sair);
+  $("btn-reset").addEventListener("click", abrirReset);
+  $("reset-confirmacao").addEventListener("input", (e) => {
+    $("reset-confirmar").disabled = e.target.value.trim().toUpperCase() !== "RESETAR";
+  });
+  $("reset-confirmar").addEventListener("click", confirmarReset);
   $("btn-patentes").addEventListener("click", abrirPatentes);
   $("modal-patentes-fechar").addEventListener("click", () => $("modal-patentes").close());
 
@@ -881,7 +1000,8 @@ function setupEventos() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if ($("modal-patentes").open) return; // o <dialog> fecha sozinho
+    if ($("modal-patentes").open || $("modal-reset").open) return; // o <dialog> fecha sozinho
+    if (document.body.classList.contains("login-ativo")) return;
     if (!$("drawer").hidden) fecharDrawer();
     else if ($("app").classList.contains("sidebar-open")) abrirSidebar(false);
   });
@@ -900,8 +1020,20 @@ document.addEventListener("DOMContentLoaded", async () => {
   atualizarPreviewRapido();
 
   try {
+    await apiFetch("/api/auth/me");
+  } catch (err) {
+    if (!err.naoAutenticado) {
+      document.body.classList.remove("iniciando");
+      showToast(`Falha ao verificar a sessão: ${err.message}`, "error");
+    }
+    return; // 401: a tela de login já está visível
+  }
+
+  try {
     await recarregar({ loja: true });
   } catch (err) {
-    showToast(`Falha ao carregar dados: ${err.message}`, "error");
+    if (!err.naoAutenticado) showToast(`Falha ao carregar dados: ${err.message}`, "error");
+  } finally {
+    document.body.classList.remove("iniciando");
   }
 });
