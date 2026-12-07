@@ -96,6 +96,10 @@ async def rate_limit(request: Request, call_next):
             permitido, espera = limite_escrita.registrar(ip)
             mensagem = "Muitas requisições em pouco tempo. Aguarde alguns segundos."
         if not permitido:
+            logger.warning(
+                "Rate limit atingido | rota=%s | ip=%s | x-forwarded-for=%s",
+                path, ip, request.headers.get("x-forwarded-for", "-"),
+            )
             return _erro_json(429, mensagem, headers={"Retry-After": str(espera)})
     return await call_next(request)
 
@@ -117,6 +121,9 @@ async def seguranca_e_erros(request: Request, call_next):
     if _eh_rota_api(request.url.path):
         # Dados pessoais da API não devem ficar em cache de navegador/proxy
         response.headers.setdefault("Cache-Control", "no-store")
+    if settings.is_producao:
+        # Em produção (HTTPS), o navegador passa a recusar HTTP para este domínio por 1 ano
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return response
 
 
