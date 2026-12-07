@@ -3,6 +3,10 @@ Script temporário para testar prevenção de Race Condition (TOCTOU).
 Dispara 15 requisições simultâneas contra a API local (http://localhost:8000)
 usando apenas bibliotecas nativas do Python.
 
+A API exige login: as credenciais vêm das variáveis de ambiente AUTH_EMAIL e
+AUTH_PASSWORD (as mesmas do .env). Exemplo carregando o .env no shell:
+  set -a; . ./.env; set +a
+
 Uso:
   python scripts/test_race_condition.py
   python scripts/test_race_condition.py --mode recompensa --id 1
@@ -11,6 +15,7 @@ Uso:
 
 import argparse
 import json
+import os
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -18,12 +23,15 @@ from concurrent.futures import ThreadPoolExecutor
 
 BASE_URL = "http://localhost:8000"
 TOTAL_REQUISICOES = 15
+COOKIE_SESSAO = ""
 
 
 def request_json(method: str, path: str, payload: dict | None = None) -> tuple[int, dict | str]:
     url = f"{BASE_URL}{path}"
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Content-Type": "application/json"} if payload is not None else {}
+    if COOKIE_SESSAO:
+        headers["Cookie"] = COOKIE_SESSAO
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
 
     try:
@@ -38,11 +46,33 @@ def request_json(method: str, path: str, payload: dict | None = None) -> tuple[i
             return err.code, body
 
 
-def obter_ou_criar_quest_pendente() -> int:
-    status_code, quests = request_json("GET", "/api/quests?status=pendente")
-    if status_code == 200 and isinstance(quests, list) and quests:
-        return quests[0]["id"]
+def fazer_login() -> None:
+    """Autentica na API e guarda o cookie de sessão para as próximas requisições."""
+    global COOKIE_SESSAO
+    email = os.environ.get("AUTH_EMAIL")
+    senha = os.environ.get("AUTH_PASSWORD")
+    if not email or not senha:
+        raise SystemExit("Defina AUTH_EMAIL e AUTH_PASSWORD no ambiente (ex.: set -a; . ./.env; set +a).")
 
+    req = urllib.request.Request(
+        f"{BASE_URL}/api/auth/login",
+        data=json.dumps({"email": email, "senha": senha}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            set_cookie = resp.headers.get("Set-Cookie", "")
+    except urllib.error.HTTPError as err:
+        raise SystemExit(f"Falha no login: HTTP {err.code}") from err
+    COOKIE_SESSAO = set_cookie.split(";", 1)[0]
+
+
+def criar_quest_de_teste() -> int:
+    """
+    Cria sempre uma quest dedicada ao teste, para nunca concluir uma quest real do usuário.
+    (O XP/créditos ganhos podem ser zerados depois com POST /api/perfil/reset.)
+    """
     _, atributos = request_json("GET", "/api/atributos")
     atributo_id = atributos[0]["id"]
     status_create, nova_quest = request_json(
@@ -64,9 +94,10 @@ def main() -> None:
     parser.add_argument("--mode", choices=["quest", "recompensa"], default="quest")
     parser.add_argument("--id", type=int, default=None, help="ID da quest ou recompensa")
     args = parser.parse_args()
+    fazer_login()
 
     if args.mode == "quest":
-        target_id = args.id if args.id is not None else obter_ou_criar_quest_pendente()
+        target_id = args.id if args.id is not None else criar_quest_de_teste()
         method = "PATCH"
         path = f"/api/quests/{target_id}/concluir"
     else:
