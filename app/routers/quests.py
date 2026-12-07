@@ -41,6 +41,7 @@ def _quest_to_out(quest: Quest) -> QuestOut:
 def listar_quests(
     status_filtro: Optional[StatusQuest] = Query(default=None, alias="status"),
     atributo_id: Optional[int] = Query(default=None, gt=0),
+    limit: int = Query(default=100, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
     """
@@ -59,7 +60,7 @@ def listar_quests(
     if atributo_id is not None:
         stmt = stmt.where(Quest.atributo_id == atributo_id)
 
-    stmt = stmt.order_by(Quest.status.asc(), Quest.criada_em.desc())
+    stmt = stmt.order_by(Quest.status.asc(), Quest.criada_em.desc()).limit(limit)
     quests = db.scalars(stmt).all()
     return [_quest_to_out(q) for q in quests]
 
@@ -276,7 +277,7 @@ def remover_quest(quest_id: int, db: Session = Depends(get_db)):
 
 @router.get("/historico", response_model=list[HistoricoXPOut])
 def listar_historico_xp(
-    limit: int = Query(default=30, ge=1, le=200),
+    limit: int = Query(default=30, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
     """Lista os registros mais recentes do histórico de XP e créditos ganhos."""

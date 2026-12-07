@@ -9,7 +9,7 @@ from app.core.config import settings
 # pool_pre_ping=True verifica se a conexão ainda está ativa antes de usá-la,
 # evitando erros caso o banco reinicie ou feche conexões ociosas.
 engine = create_engine(
-    settings.DATABASE_URL,
+    settings.database_url,
     pool_pre_ping=True,
 )
 

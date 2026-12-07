@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,13 +11,17 @@ router = APIRouter(prefix="/api", tags=["Loja de Recompensas"])
 
 
 @router.get("/recompensas", response_model=list[RecompensaOut])
-def listar_recompensas(db: Session = Depends(get_db)):
+def listar_recompensas(
+    limit: int = Query(default=100, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
     """Lista todas as recompensas cadastradas na loja pessoal, ordenadas por custo."""
     user = _get_current_user(db)
     recompensas = db.scalars(
         select(Recompensa)
         .where(Recompensa.user_id == user.id)
         .order_by(Recompensa.custo_creditos.asc(), Recompensa.id.asc())
+        .limit(limit)
     ).all()
     return list(recompensas)
 
