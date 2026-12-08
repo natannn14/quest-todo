@@ -648,6 +648,9 @@ async function concluirQuest(questId) {
   }
 }
 
+// Formulários com criação em andamento: um segundo Enter é ignorado
+const enviando = new Set();
+
 async function criarQuestRapida(e) {
   e.preventDefault();
   const titulo = $("quick-titulo").value.trim();
@@ -657,6 +660,8 @@ async function criarQuestRapida(e) {
     return;
   }
 
+  if (enviando.has("quest")) return;
+  enviando.add("quest");
   try {
     await apiFetch("/api/quests", {
       method: "POST",
@@ -672,6 +677,8 @@ async function criarQuestRapida(e) {
     $("quick-titulo").focus();
   } catch (err) {
     notificarErro(err);
+  } finally {
+    enviando.delete("quest");
   }
 }
 
@@ -787,6 +794,8 @@ async function criarRecompensa(e) {
     descricao: $("recompensa-descricao").value.trim() || null,
   };
 
+  if (enviando.has("recompensa")) return;
+  enviando.add("recompensa");
   try {
     await apiFetch("/api/recompensas", {
       method: "POST",
@@ -798,6 +807,8 @@ async function criarRecompensa(e) {
     $("recompensa-titulo").focus();
   } catch (err) {
     notificarErro(err);
+  } finally {
+    enviando.delete("recompensa");
   }
 }
 
