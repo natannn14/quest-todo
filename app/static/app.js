@@ -42,7 +42,11 @@ async function apiFetch(url, options = {}) {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const erro = new Error(data.detail || `Erro HTTP ${response.status}`);
+    // Em erros de validação (422) o FastAPI devolve "detail" como lista, que não é legível
+    const mensagem = Array.isArray(data.detail)
+      ? "Dados inválidos. Confira os campos e tente novamente."
+      : data.detail || `Erro HTTP ${response.status}`;
+    const erro = new Error(mensagem);
     erro.status = response.status;
     // Sessão ausente/expirada: mostra a tela de login (exceto na própria tentativa de login)
     if (response.status === 401 && url !== "/api/auth/login") {
@@ -57,7 +61,7 @@ async function apiFetch(url, options = {}) {
 // Exibe o erro da API em toast (401 já é tratado pela tela de login)
 function notificarErro(err) {
   if (err && err.naoAutenticado) return;
-  notificarErro(err);
+  showToast(err.message, "error");
 }
 
 // Notificações Toast
