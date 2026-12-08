@@ -63,6 +63,14 @@ def _erro_json(status_code: int, detalhe: str, headers: dict | None = None) -> J
     return JSONResponse(status_code=status_code, content={"detail": detalhe}, headers=headers)
 
 
+def _caminho(request: Request) -> str:
+    """
+    O mesmo caminho que o roteador usa. Não usar request.url.path em decisões de segurança:
+    ele é reconstruído a partir do cabeçalho Host, que vem do cliente.
+    """
+    return request.scope["path"]
+
+
 def _eh_rota_api(path: str) -> bool:
     return path == "/api" or path.startswith("/api/")
 
@@ -74,7 +82,7 @@ def _eh_rota_api(path: str) -> bool:
 @app.middleware("http")
 async def autenticacao(request: Request, call_next):
     """Exige sessão válida em todas as rotas /api/*, exceto as públicas (falha fechada)."""
-    path = request.url.path
+    path = _caminho(request)
     if _eh_rota_api(path) and path not in ROTAS_PUBLICAS:
         email = validar_token_sessao(request.cookies.get(NOME_COOKIE_SESSAO))
         if email is None:
@@ -86,7 +94,7 @@ async def autenticacao(request: Request, call_next):
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
     """Limita tentativas de login e requisições de escrita por IP (janela de 1 minuto)."""
-    path = request.url.path
+    path = _caminho(request)
     if _eh_rota_api(path) and request.method in METODOS_ESCRITA:
         ip = ip_do_cliente(request)
         if path == "/api/auth/login":
@@ -118,7 +126,7 @@ async def seguranca_e_erros(request: Request, call_next):
 
     for nome, valor in SECURITY_HEADERS.items():
         response.headers.setdefault(nome, valor)
-    if _eh_rota_api(request.url.path):
+    if _eh_rota_api(_caminho(request)):
         # Dados pessoais da API não devem ficar em cache de navegador/proxy
         response.headers.setdefault("Cache-Control", "no-store")
     if settings.is_producao:
