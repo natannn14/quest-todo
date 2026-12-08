@@ -2,10 +2,30 @@ import enum
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, Enum as SAEnum, ForeignKey, Integer, String, Text, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum as SAEnum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
+
+
+# Estas regras valem para bancos NOVOS: create_all() não altera tabelas que já existem.
+# Para um banco antigo, use sql/aplicar.sql (ver docs/atualizar-banco.md).
+def _preenchido(coluna: str, tabela: str) -> CheckConstraint:
+    """Recusa texto vazio ou só com espaços/quebras de linha."""
+    return CheckConstraint(
+        rf"btrim({coluna}, E' \t\n\r') <> ''",
+        name=f"ck_{tabela}_{coluna}",
+    )
 
 
 class DificuldadeQuest(str, enum.Enum):
@@ -27,8 +47,14 @@ class User(Base):
     Armazena o progresso global (XP total, nível) e o saldo de créditos de lazer.
     """
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "xp_total >= 0 AND nivel >= 1 AND creditos_lazer >= 0", name="ck_users_progresso"
+        ),
+        _preenchido("nome", "users"),
+    )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     nome: Mapped[str] = mapped_column(String(100), nullable=False)
     xp_total: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     nivel: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -64,8 +90,12 @@ class Atributo(Base):
     Exemplos iniciais: Infraestrutura, Segurança, Código e Físico.
     """
     __tablename__ = "atributos"
+    __table_args__ = (
+        CheckConstraint("xp >= 0 AND nivel >= 1", name="ck_atributos_progresso"),
+        _preenchido("nome", "atributos"),
+    )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
@@ -79,14 +109,29 @@ class Atributo(Base):
     quests: Mapped[list["Quest"]] = relationship(back_populates="atributo")
 
 
+# Nome de atributo único por usuário, sem diferenciar maiúsculas de minúsculas
+Index(
+    "uq_atributos_user_nome",
+    Atributo.user_id,
+    func.lower(Atributo.nome),
+    unique=True,
+)
+
+
 class Quest(Base):
     """
     Missão/tarefa gamificada vinculada a um usuário e a um atributo específico.
     Ao ser concluída, concede XP (ao User e ao Atributo) e créditos de lazer.
     """
     __tablename__ = "quests"
+    __table_args__ = (
+        CheckConstraint(
+            "recompensa_xp > 0 AND recompensa_creditos >= 0", name="ck_quests_recompensas"
+        ),
+        _preenchido("titulo", "quests"),
+    )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
@@ -132,8 +177,14 @@ class Recompensa(Base):
     Ex.: '1h de jogo', 'Assistir a um filme'.
     """
     __tablename__ = "recompensas"
+    __table_args__ = (
+        CheckConstraint(
+            "custo_creditos > 0 AND vezes_resgatada >= 0", name="ck_recompensas_valores"
+        ),
+        _preenchido("titulo", "recompensas"),
+    )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
@@ -158,8 +209,13 @@ class HistoricoXP(Base):
     Garante rastreabilidade da evolução do personagem ao longo do tempo.
     """
     __tablename__ = "historico_xp"
+    __table_args__ = (
+        CheckConstraint(
+            "xp_ganho >= 0 AND creditos_ganhos >= 0", name="ck_historico_xp_ganhos"
+        ),
+    )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
@@ -168,10 +224,12 @@ class HistoricoXP(Base):
     quest_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("quests.id", ondelete="SET NULL"),
         nullable=True,
+        index=True,
     )
     atributo_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("atributos.id", ondelete="SET NULL"),
         nullable=True,
+        index=True,
     )
     xp_ganho: Mapped[int] = mapped_column(Integer, nullable=False)
     creditos_ganhos: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -190,11 +248,11 @@ class HistoricoXP(Base):
 class Patente(Base):
     """
     Tabela de Ranking que define a patente do personagem com base no XP total.
-    Ex.: Nível 1 (0 XP) -> Recruta; Nível 2 (100 XP) -> Aventureiro; etc.
+    Ex.: Nível 1 (0 XP) -> Recruta; Nível 10 (900 XP) -> Aventureiro; etc.
     """
     __tablename__ = "patentes"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     nivel: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
     xp_minimo: Mapped[int] = mapped_column(Integer, unique=True, nullable=False, index=True)
     titulo: Mapped[str] = mapped_column(String(80), nullable=False)
