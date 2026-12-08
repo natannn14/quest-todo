@@ -466,6 +466,8 @@ function marcarSegmented(container, valor) {
 
 let drawerOrigem = null;
 let drawerDificuldade = null;
+// Valores que o painel recebeu por último: o que estiver diferente deles foi digitado e não pode ser apagado
+let drawerBase = null;
 
 function renderDrawer() {
   const q = state.quests.find((x) => x.id === state.questAberta);
@@ -475,13 +477,21 @@ function renderDrawer() {
   }
 
   const concluida = q.status === CONCLUIDA;
-  $("drawer-titulo").value = q.titulo;
-  $("drawer-descricao").value = q.descricao || "";
-  $("drawer-atributo").value = q.atributo_id;
-  $("drawer-xp").value = q.recompensa_xp;
-  $("drawer-creditos").value = q.recompensa_creditos;
-  drawerDificuldade = q.dificuldade;
-  marcarSegmented($("drawer-dificuldade"), q.dificuldade);
+  const valores = {
+    "drawer-titulo": q.titulo,
+    "drawer-descricao": q.descricao || "",
+    "drawer-atributo": String(q.atributo_id),
+    "drawer-xp": String(q.recompensa_xp),
+    "drawer-creditos": String(q.recompensa_creditos),
+  };
+  // Mesma quest ainda pendente: preserva os campos editados; senão, preenche tudo
+  const base = !concluida && drawerBase && drawerBase.id === q.id ? drawerBase : null;
+  Object.entries(valores).forEach(([id, valor]) => {
+    if (!base || $(id).value === base.valores[id]) $(id).value = valor;
+  });
+  if (!base || drawerDificuldade === base.dificuldade) drawerDificuldade = q.dificuldade;
+  drawerBase = { id: q.id, valores, dificuldade: q.dificuldade };
+  marcarSegmented($("drawer-dificuldade"), drawerDificuldade);
 
   const campos = [
     $("drawer-titulo"),
@@ -534,6 +544,7 @@ function fecharDrawer() {
     drawerOrigem.focus();
   }
   drawerOrigem = null;
+  drawerBase = null;
 }
 
 // ==========================================================================
@@ -695,6 +706,7 @@ async function salvarQuest(e) {
       body: JSON.stringify(payload),
     });
     showToast("Quest atualizada!", "success");
+    drawerBase = null; // salvo: o painel volta a mostrar exatamente o que o servidor gravou
     await recarregar();
   } catch (err) {
     notificarErro(err);
