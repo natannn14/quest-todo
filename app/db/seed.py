@@ -36,7 +36,8 @@ def seed_database(db: Session) -> None:
     user_existente = db.scalar(select(User.id).limit(1))
     if user_existente is None:
         usuario = User(
-            nome="Aventureiro",
+            # Diferente de qualquer patente, para a tela não dizer "faltam XP para <seu nome>"
+            nome="Herói",
             xp_total=0,
             nivel=1,
             creditos_lazer=0,

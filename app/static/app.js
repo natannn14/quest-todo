@@ -311,8 +311,14 @@ function renderQuests() {
   if (!principais.length) {
     if (state.view === "concluidas") {
       renderEmpty(empty, "Nada concluído ainda", "Conclua uma quest para vê-la aqui.");
+    } else if (!(attr ? state.quests.some((q) => q.atributo_id === attr.id) : state.quests.length)) {
+      renderEmpty(
+        empty,
+        "Nenhuma quest por aqui",
+        "Escreva uma tarefa no campo acima e pressione Enter. Ao concluir, você ganha XP e créditos."
+      );
     } else {
-      renderEmpty(empty, "Tudo em dia! 🎉", "Adicione uma quest acima para ganhar XP e créditos.");
+      renderEmpty(empty, "Tudo em dia! 🎉", "Todas as quests desta lista foram concluídas.");
     }
   }
 }
@@ -340,14 +346,16 @@ function renderLoja() {
     const side = el("div", "task-side");
     side.appendChild(el("span", "reward-cost", `🪙 ${rec.custo_creditos}`));
 
-    const podeResgatar = saldo >= rec.custo_creditos;
-    const btnBuy = el(
-      "button",
-      `ghost-btn ${podeResgatar ? "accent" : ""}`,
-      podeResgatar ? "Resgatar" : `Faltam ${rec.custo_creditos - saldo}`
-    );
-    btnBuy.type = "button";
-    btnBuy.addEventListener("click", () => resgatarRecompensa(rec.id, btnBuy));
+    // Sem saldo não há o que clicar: mostra quanto falta em vez de um botão
+    let acao;
+    if (saldo >= rec.custo_creditos) {
+      acao = el("button", "ghost-btn accent", "Resgatar");
+      acao.type = "button";
+      acao.addEventListener("click", () => resgatarRecompensa(rec.id, acao));
+    } else {
+      const faltam = rec.custo_creditos - saldo;
+      acao = el("span", "reward-falta", `Faltam ${faltam} crédito${faltam === 1 ? "" : "s"}`);
+    }
 
     const btnDel = el("button", "icon-btn danger", "🗑");
     btnDel.type = "button";
@@ -355,7 +363,7 @@ function renderLoja() {
     btnDel.setAttribute("aria-label", `Excluir recompensa ${rec.titulo}`);
     btnDel.addEventListener("click", () => removerRecompensa(rec.id, rec.titulo));
 
-    side.append(btnBuy, btnDel);
+    side.append(acao, btnDel);
     li.append(icon, body, side);
     lista.appendChild(li);
   });
@@ -506,8 +514,15 @@ function abrirDrawer(questId) {
     li.classList.toggle("selected", Number(li.dataset.id) === questId);
   });
   const q = state.quests.find((x) => x.id === questId);
-  if (q && q.status === PENDENTE) $("drawer-titulo").focus();
-  else $("drawer-fechar").focus();
+  if (q && q.status === PENDENTE) {
+    const titulo = $("drawer-titulo");
+    titulo.focus();
+    // Cursor no início: títulos longos aparecem a partir da primeira letra
+    titulo.setSelectionRange(0, 0);
+    titulo.scrollLeft = 0;
+  } else {
+    $("drawer-fechar").focus();
+  }
 }
 
 function fecharDrawer() {
@@ -780,7 +795,7 @@ async function removerRecompensa(recId, titulo) {
 }
 
 async function editarNome() {
-  const atual = state.perfil ? state.perfil.nome : "Aventureiro";
+  const atual = state.perfil ? state.perfil.nome : "Herói";
   const novoNome = prompt("Digite o novo nome do personagem:", atual);
   if (!novoNome || novoNome.trim().length < 2) return;
 
