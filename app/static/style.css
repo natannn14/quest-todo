@@ -207,8 +207,10 @@ button {
   border-radius: var(--radius-sm);
 }
 
-.player-name:hover {
-  color: var(--accent);
+@media (hover: hover) {
+  .player-name:hover {
+    color: var(--accent);
+  }
 }
 
 .rank-pill {
@@ -221,8 +223,10 @@ button {
   font-weight: 600;
 }
 
-.rank-pill:hover {
-  filter: brightness(1.1);
+@media (hover: hover) {
+  .rank-pill:hover {
+    filter: brightness(1.1);
+  }
 }
 
 .xp-row {
@@ -246,10 +250,12 @@ button {
 
 .progress-fill {
   height: 100%;
-  width: 0%;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
   border-radius: inherit;
   background: linear-gradient(90deg, var(--accent), #8a63d2);
-  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .player-foot {
@@ -284,8 +290,10 @@ button {
   position: relative;
 }
 
-.nav-item:hover {
-  background: var(--surface-hover);
+@media (hover: hover) {
+  .nav-item:hover {
+    background: var(--surface-hover);
+  }
 }
 
 .nav-item.active {
@@ -358,8 +366,10 @@ button {
   color: var(--accent);
 }
 
-.new-list:hover {
-  background: var(--surface-hover);
+@media (hover: hover) {
+  .new-list:hover {
+    background: var(--surface-hover);
+  }
 }
 
 .new-list-plus {
@@ -397,9 +407,11 @@ button {
   color: var(--text-2);
 }
 
-.theme-toggle:hover {
-  background: var(--surface-hover);
-  color: var(--text);
+@media (hover: hover) {
+  .theme-toggle:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
 }
 
 .sidebar-overlay {
@@ -468,8 +480,10 @@ button {
   white-space: nowrap;
 }
 
-.ghost-btn:hover {
-  background: var(--surface-hover);
+@media (hover: hover) {
+  .ghost-btn:hover {
+    background: var(--surface-hover);
+  }
 }
 
 .ghost-btn.accent {
@@ -480,8 +494,10 @@ button {
   color: var(--danger);
 }
 
-.ghost-btn.danger:hover {
-  background: var(--danger-soft);
+@media (hover: hover) {
+  .ghost-btn.danger:hover {
+    background: var(--danger-soft);
+  }
 }
 
 .ghost-btn:disabled {
@@ -501,8 +517,10 @@ button {
   color: #0b1a2e;
 }
 
-.primary-btn:hover {
-  background: var(--accent-hover);
+@media (hover: hover) {
+  .primary-btn:hover {
+    background: var(--accent-hover);
+  }
 }
 
 .primary-btn:disabled {
@@ -520,14 +538,18 @@ button {
   flex: 0 0 auto;
 }
 
-.icon-btn:hover {
-  background: var(--surface-hover);
-  color: var(--text);
+@media (hover: hover) {
+  .icon-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
 }
 
-.icon-btn.danger:hover {
-  background: var(--danger-soft);
-  color: var(--danger);
+@media (hover: hover) {
+  .icon-btn.danger:hover {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
 }
 
 /* Adição rápida */
@@ -632,8 +654,10 @@ button {
   border-right: none;
 }
 
-.segmented button:hover {
-  background: var(--surface-hover);
+@media (hover: hover) {
+  .segmented button:hover {
+    background: var(--surface-hover);
+  }
 }
 
 .segmented button.active {
@@ -670,11 +694,17 @@ button {
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition: background 0.15s ease;
+}
+
+/* Só a linha recém-criada entra animando; redesenhar a lista não mexe nas outras */
+.task.nova {
   animation: task-in 0.25s ease;
 }
 
-.task:hover {
-  background: var(--surface-hover);
+@media (hover: hover) {
+  .task:hover {
+    background: var(--surface-hover);
+  }
 }
 
 .task.selected {
@@ -786,13 +816,17 @@ button {
   transition: stroke-dashoffset 0.35s ease 0.1s, opacity 0.15s ease, stroke 0.2s ease;
 }
 
-.check:hover:not(:disabled) path {
-  opacity: 0.7;
-  stroke-dashoffset: 0;
+@media (hover: hover) {
+  .check:hover:not(:disabled) path {
+    opacity: 0.7;
+    stroke-dashoffset: 0;
+  }
 }
 
-.check:hover:not(:disabled) circle {
-  stroke: var(--accent);
+@media (hover: hover) {
+  .check:hover:not(:disabled) circle {
+    stroke: var(--accent);
+  }
 }
 
 .check:disabled {
@@ -1011,8 +1045,10 @@ button {
   border-radius: var(--radius-sm);
 }
 
-.drawer-title:hover:not(:disabled) {
-  background: var(--surface-hover);
+@media (hover: hover) {
+  .drawer-title:hover:not(:disabled) {
+    background: var(--surface-hover);
+  }
 }
 
 .drawer-title:focus {
@@ -1164,7 +1200,12 @@ button {
   transition: opacity 0.15s ease;
 }
 
-.task:hover .task-del,
+@media (hover: hover) {
+  .task:hover .task-del {
+    opacity: 1;
+  }
+}
+
 .task:focus-within .task-del {
   opacity: 1;
 }
@@ -1184,8 +1225,10 @@ button {
   text-underline-offset: 2px;
 }
 
-.link-btn.danger:hover {
-  color: var(--danger);
+@media (hover: hover) {
+  .link-btn.danger:hover {
+    color: var(--danger);
+  }
 }
 
 .danger-btn {
@@ -1332,9 +1375,8 @@ body.login-ativo .app {
 }
 
 @keyframes task-out {
-  0% { opacity: 1; transform: none; max-height: 80px; }
-  60% { opacity: 0; transform: translateX(12px); max-height: 80px; }
-  100% { opacity: 0; transform: translateX(12px); max-height: 0; min-height: 0; padding-top: 0; padding-bottom: 0; margin: 0; }
+  0% { opacity: 1; transform: none; }
+  60%, 100% { opacity: 0; transform: translateX(12px); }
 }
 
 @keyframes check-pop {
@@ -1364,13 +1406,61 @@ body.login-ativo .app {
   to { opacity: 1; transform: none; }
 }
 
+/* Saída curta do painel. Navegadores sem suporte apenas o escondem na hora */
+.drawer {
+  transition: opacity 0.15s ease, transform 0.15s ease, display 0.15s allow-discrete;
+}
+
+.drawer[hidden] {
+  opacity: 0;
+  transform: translateX(16px);
+  pointer-events: none;
+}
+
+.toast.saindo {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+@keyframes surgir {
+  from { opacity: 0; }
+}
+
+@keyframes sumir {
+  to { opacity: 0; }
+}
+
+/* Menos movimento: sem deslocamentos, mantendo os fades e cores que mostram o que mudou */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-property: color, background-color, border-color, fill, stroke, opacity, box-shadow !important;
+  }
+
+  .drawer {
+    transition: opacity 0.15s ease, display 0.15s allow-discrete !important;
+    animation-name: surgir;
+  }
+
+  .drawer[hidden] {
+    transform: none;
+  }
+
+  .task.nova,
+  .toast {
+    animation-name: surgir;
+  }
+
+  .task.leaving,
+  .xp-float {
+    animation-name: sumir;
+  }
+
+  .task.completing .task-title::after,
+  .task.completing .check svg {
+    animation: none;
   }
 }
 

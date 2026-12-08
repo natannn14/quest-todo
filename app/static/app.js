@@ -14,6 +14,7 @@ const state = {
   questAberta: null, // id da quest exibida no drawer
   dificuldadeRapida: "Média",
   concluindo: new Set(), // ids com conclusão em andamento (evita clique duplo)
+  recemCriada: null, // "quest:ID" ou "recompensa:ID" que deve entrar animando
 };
 
 // Apenas para pré-visualização na interface; o back-end é quem aplica os valores reais
@@ -79,7 +80,8 @@ function showToast(mensagem, tipo = "success") {
   container.appendChild(toast);
 
   setTimeout(() => {
-    toast.remove();
+    toast.classList.add("saindo");
+    setTimeout(() => toast.remove(), 200);
   }, 4000);
 }
 
@@ -148,7 +150,7 @@ function renderPlayerCard() {
   const xpNoNivel = p.xp_total % 100;
   $("hud-xp-nivel").textContent = `${xpNoNivel} / 100 XP`;
   $("hud-xp-total").textContent = `${p.xp_total} XP total`;
-  $("hud-xp-barra").style.width = `${xpNoNivel}%`;
+  $("hud-xp-barra").style.transform = `scaleX(${xpNoNivel / 100})`;
   $("hud-xp-progress").setAttribute("aria-valuenow", String(xpNoNivel));
 
   $("hud-proxima-patente").textContent = p.proxima_patente
@@ -212,12 +214,19 @@ function renderSelectsAtributos() {
 // Renderização: área principal
 // ==========================================================================
 
+function marcarSeRecemCriada(li, chave) {
+  if (state.recemCriada !== chave) return;
+  li.classList.add("nova");
+  state.recemCriada = null;
+}
+
 function renderQuestRow(q) {
   const li = el("li", `task${q.status === CONCLUIDA ? " done" : ""}`);
   li.dataset.id = q.id;
   li.tabIndex = 0;
   li.setAttribute("aria-label", `Quest: ${q.titulo}`);
   if (state.questAberta === q.id) li.classList.add("selected");
+  marcarSeRecemCriada(li, `quest:${q.id}`);
 
   const check = el("button", "check");
   check.type = "button";
@@ -338,6 +347,7 @@ function renderLoja() {
 
   state.recompensas.forEach((rec) => {
     const li = el("li", "task reward");
+    marcarSeRecemCriada(li, `recompensa:${rec.id}`);
 
     const icon = el("span", "reward-icon", "🎁");
     icon.setAttribute("aria-hidden", "true");
@@ -408,7 +418,7 @@ function renderHeader() {
     titulo.textContent = attr.nome;
     sub.textContent = `Nível ${attr.nivel} · ${attr.xp} XP acumulado`;
     const xpNoNivel = attr.xp % 100;
-    $("attr-xp-barra").style.width = `${xpNoNivel}%`;
+    $("attr-xp-barra").style.transform = `scaleX(${xpNoNivel / 100})`;
     $("attr-xp-texto").textContent = `${xpNoNivel} / 100 XP`;
   } else if (state.view === "concluidas") {
     titulo.textContent = "Concluídas";
@@ -688,7 +698,7 @@ async function criarQuestRapida(e) {
   if (enviando.has("quest")) return;
   enviando.add("quest");
   try {
-    await apiFetch("/api/quests", {
+    const criada = await apiFetch("/api/quests", {
       method: "POST",
       body: JSON.stringify({
         titulo,
@@ -697,6 +707,7 @@ async function criarQuestRapida(e) {
       }),
     });
     $("quick-titulo").value = "";
+    state.recemCriada = `quest:${criada.id}`;
     showToast("Quest adicionada!", "success");
     await recarregar();
     $("quick-titulo").focus();
@@ -822,11 +833,12 @@ async function criarRecompensa(e) {
   if (enviando.has("recompensa")) return;
   enviando.add("recompensa");
   try {
-    await apiFetch("/api/recompensas", {
+    const criada = await apiFetch("/api/recompensas", {
       method: "POST",
       body: JSON.stringify(payload),
     });
     e.target.reset();
+    state.recemCriada = `recompensa:${criada.id}`;
     showToast("Item adicionado à Loja!", "success");
     await recarregar({ loja: true });
     $("recompensa-titulo").focus();
