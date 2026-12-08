@@ -2,7 +2,9 @@
 
 Lista de tarefas é fácil de abandonar. No Quest To-Do cada tarefa vira uma missão de RPG: concluir dá pontos, e os pontos liberam o seu lazer.
 
-**[▶ Como rodar](#como-rodar)** · [Ver código](app/)
+`Python` `FastAPI` `PostgreSQL` `JavaScript` `Docker` `pytest`
+
+**[Como rodar](#como-rodar)** ou [ver o código](app/)
 
 ![Tela principal do Quest To-Do, com o nível do personagem, os atributos e quatro quests pendentes](docs/tela-quests.png)
 
