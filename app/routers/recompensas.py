@@ -98,7 +98,8 @@ def remover_recompensa(
     db: Session = Depends(get_db),
 ):
     """Remove uma recompensa da loja pessoal."""
-    user = _get_current_user(db)
+    # Trava o usuário para não excluir o item no meio de um resgate
+    user = _get_current_user(db, lock=True)
     recompensa = db.scalar(
         select(Recompensa).where(
             Recompensa.id == recompensa_id,

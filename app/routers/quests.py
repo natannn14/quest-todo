@@ -265,7 +265,8 @@ def remover_quest(
     db: Session = Depends(get_db),
 ):
     """Remove uma quest pelo ID."""
-    user = _get_current_user(db)
+    # Trava o usuário para não excluir a quest no meio de uma conclusão ou edição
+    user = _get_current_user(db, lock=True)
     quest = db.scalar(
         select(Quest).where(Quest.id == quest_id, Quest.user_id == user.id)
     )

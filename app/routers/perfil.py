@@ -159,14 +159,16 @@ def listar_atributos(db: Session = Depends(get_db)):
 @router.post("/atributos", response_model=AtributoOut, status_code=status.HTTP_201_CREATED)
 def criar_atributo(payload: AtributoCreate, db: Session = Depends(get_db)):
     """Cria um novo atributo para o personagem, evitando nomes duplicados."""
-    user = _get_current_user(db)
+    # A trava faz "verificar se já existe" e "inserir" acontecerem uma requisição por vez
+    user = _get_current_user(db, lock=True)
     nome_limpo = payload.nome
 
     duplicado = db.scalar(
-        select(Atributo).where(
+        select(Atributo.id).where(
             Atributo.user_id == user.id,
-            func.lower(Atributo.nome) == nome_limpo.lower(),
-        )
+            # lower() dos dois lados no banco: mesma regra do índice único
+            func.lower(Atributo.nome) == func.lower(nome_limpo),
+        ).limit(1)
     )
     if duplicado is not None:
         raise HTTPException(
