@@ -35,7 +35,13 @@ async function apiFetch(url, options = {}) {
     ...options,
   };
 
-  const response = await fetch(url, config);
+  let response;
+  try {
+    response = await fetch(url, config);
+  } catch (e) {
+    // O fetch só falha assim quando nem chegou resposta (sem rede ou servidor fora do ar)
+    throw new Error("Sem conexão com o servidor. Confira sua internet e tente novamente.");
+  }
   if (response.status === 204) {
     return null;
   }
@@ -826,7 +832,12 @@ async function removerRecompensa(recId, titulo) {
 async function editarNome() {
   const atual = state.perfil ? state.perfil.nome : "Herói";
   const novoNome = prompt("Digite o novo nome do personagem:", atual);
-  if (!novoNome || novoNome.trim().length < 2) return;
+  if (novoNome === null) return; // cancelou
+  const tamanho = novoNome.trim().length;
+  if (tamanho < 2 || tamanho > 100) {
+    showToast("O nome precisa ter de 2 a 100 caracteres.", "error");
+    return;
+  }
 
   try {
     await apiFetch("/api/perfil", {
