@@ -43,6 +43,7 @@ def listar_quests(
     status_filtro: Optional[StatusQuest] = Query(default=None, alias="status"),
     atributo_id: Optional[int] = Query(default=None, gt=0, le=MAIOR_INTEIRO),
     limit: int = Query(default=100, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=MAIOR_INTEIRO),
     db: Session = Depends(get_db),
 ):
     """
@@ -61,7 +62,8 @@ def listar_quests(
     if atributo_id is not None:
         stmt = stmt.where(Quest.atributo_id == atributo_id)
 
-    stmt = stmt.order_by(Quest.status.asc(), Quest.criada_em.desc()).limit(limit)
+    stmt = stmt.order_by(Quest.status.asc(), Quest.criada_em.desc(), Quest.id.desc())
+    stmt = stmt.limit(limit).offset(offset)
     quests = db.scalars(stmt).all()
     return [_quest_to_out(q) for q in quests]
 

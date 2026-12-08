@@ -533,7 +533,14 @@ async function carregarPerfil() {
 }
 
 async function carregarQuests() {
-  state.quests = await apiFetch("/api/quests");
+  // A API entrega no máximo 100 por vez: segue pedindo até vir uma página incompleta
+  const todas = [];
+  let pagina;
+  do {
+    pagina = await apiFetch(`/api/quests?limit=100&offset=${todas.length}`);
+    todas.push(...pagina);
+  } while (pagina.length === 100);
+  state.quests = todas;
 }
 
 async function carregarRecompensas() {
