@@ -14,6 +14,7 @@ const state = {
   questAberta: null, // id da quest exibida no drawer
   dificuldadeRapida: "Média",
   concluindo: new Set(), // ids com conclusão em andamento (evita clique duplo)
+  recemCriada: null, // "quest:ID" ou "recompensa:ID" que deve entrar animando
 };
 
 // Apenas para pré-visualização na interface; o back-end é quem aplica os valores reais
@@ -35,14 +36,24 @@ async function apiFetch(url, options = {}) {
     ...options,
   };
 
-  const response = await fetch(url, config);
+  let response;
+  try {
+    response = await fetch(url, config);
+  } catch (e) {
+    // O fetch só falha assim quando nem chegou resposta (sem rede ou servidor fora do ar)
+    throw new Error("Sem conexão com o servidor. Confira sua internet e tente novamente.");
+  }
   if (response.status === 204) {
     return null;
   }
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const erro = new Error(data.detail || `Erro HTTP ${response.status}`);
+    // Em erros de validação (422) o FastAPI devolve "detail" como lista, que não é legível
+    const mensagem = Array.isArray(data.detail)
+      ? "Dados inválidos. Confira os campos e tente novamente."
+      : data.detail || `Erro HTTP ${response.status}`;
+    const erro = new Error(mensagem);
     erro.status = response.status;
     // Sessão ausente/expirada: mostra a tela de login (exceto na própria tentativa de login)
     if (response.status === 401 && url !== "/api/auth/login") {
@@ -57,7 +68,7 @@ async function apiFetch(url, options = {}) {
 // Exibe o erro da API em toast (401 já é tratado pela tela de login)
 function notificarErro(err) {
   if (err && err.naoAutenticado) return;
-  notificarErro(err);
+  showToast(err.message, "error");
 }
 
 // Notificações Toast
@@ -69,7 +80,8 @@ function showToast(mensagem, tipo = "success") {
   container.appendChild(toast);
 
   setTimeout(() => {
-    toast.remove();
+    toast.classList.add("saindo");
+    setTimeout(() => toast.remove(), 200);
   }, 4000);
 }
 
@@ -138,12 +150,12 @@ function renderPlayerCard() {
   const xpNoNivel = p.xp_total % 100;
   $("hud-xp-nivel").textContent = `${xpNoNivel} / 100 XP`;
   $("hud-xp-total").textContent = `${p.xp_total} XP total`;
-  $("hud-xp-barra").style.width = `${xpNoNivel}%`;
+  $("hud-xp-barra").style.transform = `scaleX(${xpNoNivel / 100})`;
   $("hud-xp-progress").setAttribute("aria-valuenow", String(xpNoNivel));
 
   $("hud-proxima-patente").textContent = p.proxima_patente
     ? `Faltam ${p.xp_para_proxima_patente} XP p/ ${p.proxima_patente}`
-    : "Patente máxima!";
+    : "Patente máxima";
 }
 
 function renderSidebar() {
@@ -202,12 +214,19 @@ function renderSelectsAtributos() {
 // Renderização: área principal
 // ==========================================================================
 
+function marcarSeRecemCriada(li, chave) {
+  if (state.recemCriada !== chave) return;
+  li.classList.add("nova");
+  state.recemCriada = null;
+}
+
 function renderQuestRow(q) {
   const li = el("li", `task${q.status === CONCLUIDA ? " done" : ""}`);
   li.dataset.id = q.id;
   li.tabIndex = 0;
   li.setAttribute("aria-label", `Quest: ${q.titulo}`);
   if (state.questAberta === q.id) li.classList.add("selected");
+  marcarSeRecemCriada(li, `quest:${q.id}`);
 
   const check = el("button", "check");
   check.type = "button";
@@ -307,8 +326,14 @@ function renderQuests() {
   if (!principais.length) {
     if (state.view === "concluidas") {
       renderEmpty(empty, "Nada concluído ainda", "Conclua uma quest para vê-la aqui.");
+    } else if (!(attr ? state.quests.some((q) => q.atributo_id === attr.id) : state.quests.length)) {
+      renderEmpty(
+        empty,
+        "Nenhuma quest por aqui",
+        "Escreva uma tarefa no campo acima e pressione Enter. Ao concluir, você ganha XP e créditos."
+      );
     } else {
-      renderEmpty(empty, "Tudo em dia! 🎉", "Adicione uma quest acima para ganhar XP e créditos.");
+      renderEmpty(empty, "Tudo em dia 🎉", "Todas as quests desta lista foram concluídas.");
     }
   }
 }
@@ -322,6 +347,7 @@ function renderLoja() {
 
   state.recompensas.forEach((rec) => {
     const li = el("li", "task reward");
+    marcarSeRecemCriada(li, `recompensa:${rec.id}`);
 
     const icon = el("span", "reward-icon", "🎁");
     icon.setAttribute("aria-hidden", "true");
@@ -336,14 +362,16 @@ function renderLoja() {
     const side = el("div", "task-side");
     side.appendChild(el("span", "reward-cost", `🪙 ${rec.custo_creditos}`));
 
-    const podeResgatar = saldo >= rec.custo_creditos;
-    const btnBuy = el(
-      "button",
-      `ghost-btn ${podeResgatar ? "accent" : ""}`,
-      podeResgatar ? "Resgatar" : `Faltam ${rec.custo_creditos - saldo}`
-    );
-    btnBuy.type = "button";
-    btnBuy.addEventListener("click", () => resgatarRecompensa(rec.id, btnBuy));
+    // Sem saldo não há o que clicar: mostra quanto falta em vez de um botão
+    let acao;
+    if (saldo >= rec.custo_creditos) {
+      acao = el("button", "ghost-btn accent", "Resgatar");
+      acao.type = "button";
+      acao.addEventListener("click", () => resgatarRecompensa(rec.id, acao));
+    } else {
+      const faltam = rec.custo_creditos - saldo;
+      acao = el("span", "reward-falta", `Faltam ${faltam} crédito${faltam === 1 ? "" : "s"}`);
+    }
 
     const btnDel = el("button", "icon-btn danger", "🗑");
     btnDel.type = "button";
@@ -351,7 +379,7 @@ function renderLoja() {
     btnDel.setAttribute("aria-label", `Excluir recompensa ${rec.titulo}`);
     btnDel.addEventListener("click", () => removerRecompensa(rec.id, rec.titulo));
 
-    side.append(btnBuy, btnDel);
+    side.append(acao, btnDel);
     li.append(icon, body, side);
     lista.appendChild(li);
   });
@@ -390,7 +418,7 @@ function renderHeader() {
     titulo.textContent = attr.nome;
     sub.textContent = `Nível ${attr.nivel} · ${attr.xp} XP acumulado`;
     const xpNoNivel = attr.xp % 100;
-    $("attr-xp-barra").style.width = `${xpNoNivel}%`;
+    $("attr-xp-barra").style.transform = `scaleX(${xpNoNivel / 100})`;
     $("attr-xp-texto").textContent = `${xpNoNivel} / 100 XP`;
   } else if (state.view === "concluidas") {
     titulo.textContent = "Concluídas";
@@ -445,7 +473,20 @@ function marcarSegmented(container, valor) {
     const ativo = b.dataset.dif === valor;
     b.classList.toggle("active", ativo);
     b.setAttribute("aria-checked", String(ativo));
+    b.tabIndex = ativo ? 0 : -1; // grupo de rádio: um Tab entra, as setas escolhem
   });
+}
+
+function navegarSegmented(container, e) {
+  const passo = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  const atual = e.target.closest("button[data-dif]");
+  if (!passo || !atual) return;
+  e.preventDefault();
+  const botoes = [...container.querySelectorAll("button[data-dif]")];
+  const destino = botoes[(botoes.indexOf(atual) + passo + botoes.length) % botoes.length];
+  if (destino.disabled) return;
+  destino.click();
+  destino.focus();
 }
 
 // ==========================================================================
@@ -454,6 +495,8 @@ function marcarSegmented(container, valor) {
 
 let drawerOrigem = null;
 let drawerDificuldade = null;
+// Valores que o painel recebeu por último: o que estiver diferente deles foi digitado e não pode ser apagado
+let drawerBase = null;
 
 function renderDrawer() {
   const q = state.quests.find((x) => x.id === state.questAberta);
@@ -463,13 +506,21 @@ function renderDrawer() {
   }
 
   const concluida = q.status === CONCLUIDA;
-  $("drawer-titulo").value = q.titulo;
-  $("drawer-descricao").value = q.descricao || "";
-  $("drawer-atributo").value = q.atributo_id;
-  $("drawer-xp").value = q.recompensa_xp;
-  $("drawer-creditos").value = q.recompensa_creditos;
-  drawerDificuldade = q.dificuldade;
-  marcarSegmented($("drawer-dificuldade"), q.dificuldade);
+  const valores = {
+    "drawer-titulo": q.titulo,
+    "drawer-descricao": q.descricao || "",
+    "drawer-atributo": String(q.atributo_id),
+    "drawer-xp": String(q.recompensa_xp),
+    "drawer-creditos": String(q.recompensa_creditos),
+  };
+  // Mesma quest ainda pendente: preserva os campos editados; senão, preenche tudo
+  const base = !concluida && drawerBase && drawerBase.id === q.id ? drawerBase : null;
+  Object.entries(valores).forEach(([id, valor]) => {
+    if (!base || $(id).value === base.valores[id]) $(id).value = valor;
+  });
+  if (!base || drawerDificuldade === base.dificuldade) drawerDificuldade = q.dificuldade;
+  drawerBase = { id: q.id, valores, dificuldade: q.dificuldade };
+  marcarSegmented($("drawer-dificuldade"), drawerDificuldade);
 
   const campos = [
     $("drawer-titulo"),
@@ -502,19 +553,33 @@ function abrirDrawer(questId) {
     li.classList.toggle("selected", Number(li.dataset.id) === questId);
   });
   const q = state.quests.find((x) => x.id === questId);
-  if (q && q.status === PENDENTE) $("drawer-titulo").focus();
-  else $("drawer-fechar").focus();
+  if (q && q.status === PENDENTE) {
+    const titulo = $("drawer-titulo");
+    titulo.focus();
+    // Cursor no início: títulos longos aparecem a partir da primeira letra
+    titulo.setSelectionRange(0, 0);
+    titulo.scrollLeft = 0;
+  } else {
+    $("drawer-fechar").focus();
+  }
 }
 
 function fecharDrawer() {
   const estavaAberto = !$("drawer").hidden;
+  const idAberto = state.questAberta;
   state.questAberta = null;
   $("drawer").hidden = true;
   document.querySelectorAll(".task.selected").forEach((li) => li.classList.remove("selected"));
-  if (estavaAberto && drawerOrigem && document.contains(drawerOrigem)) {
-    drawerOrigem.focus();
+  if (estavaAberto) {
+    // Depois de salvar, a lista é redesenhada: procura a linha nova da mesma quest
+    const origem =
+      drawerOrigem && document.contains(drawerOrigem)
+        ? drawerOrigem
+        : document.querySelector(`.task[data-id="${idAberto}"]`);
+    if (origem) origem.focus();
   }
   drawerOrigem = null;
+  drawerBase = null;
 }
 
 // ==========================================================================
@@ -529,7 +594,14 @@ async function carregarPerfil() {
 }
 
 async function carregarQuests() {
-  state.quests = await apiFetch("/api/quests");
+  // A API entrega no máximo 100 por vez: segue pedindo até vir uma página incompleta
+  const todas = [];
+  let pagina;
+  do {
+    pagina = await apiFetch(`/api/quests?limit=100&offset=${todas.length}`);
+    todas.push(...pagina);
+  } while (pagina.length === 100);
+  state.quests = todas;
 }
 
 async function carregarRecompensas() {
@@ -588,11 +660,11 @@ async function concluirQuest(questId) {
       esperar(550),
     ]);
 
-    let msg = `+${res.xp_ganho} XP e +${res.creditos_ganhos} créditos!`;
+    let msg = `+${res.xp_ganho} XP e +${res.creditos_ganhos} créditos.`;
     if (res.subiu_nivel_usuario) {
-      msg += ` 🎉 Subiu para o Nível ${res.novo_nivel_usuario}!`;
+      msg += ` 🎉 Subiu para o Nível ${res.novo_nivel_usuario}.`;
     } else if (res.subiu_nivel_atributo) {
-      msg += ` ${res.quest.atributo_nome} subiu para o Nv. ${res.novo_nivel_atributo}!`;
+      msg += ` ${res.quest.atributo_nome} subiu para o Nv. ${res.novo_nivel_atributo}.`;
     }
     showToast(msg, "success");
 
@@ -611,6 +683,9 @@ async function concluirQuest(questId) {
   }
 }
 
+// Formulários com criação em andamento: um segundo Enter é ignorado
+const enviando = new Set();
+
 async function criarQuestRapida(e) {
   e.preventDefault();
   const titulo = $("quick-titulo").value.trim();
@@ -620,8 +695,10 @@ async function criarQuestRapida(e) {
     return;
   }
 
+  if (enviando.has("quest")) return;
+  enviando.add("quest");
   try {
-    await apiFetch("/api/quests", {
+    const criada = await apiFetch("/api/quests", {
       method: "POST",
       body: JSON.stringify({
         titulo,
@@ -630,11 +707,14 @@ async function criarQuestRapida(e) {
       }),
     });
     $("quick-titulo").value = "";
-    showToast("Quest adicionada!", "success");
+    state.recemCriada = `quest:${criada.id}`;
+    showToast("Quest adicionada.", "success");
     await recarregar();
     $("quick-titulo").focus();
   } catch (err) {
     notificarErro(err);
+  } finally {
+    enviando.delete("quest");
   }
 }
 
@@ -642,6 +722,12 @@ async function salvarQuest(e) {
   e.preventDefault();
   const q = state.quests.find((x) => x.id === state.questAberta);
   if (!q || q.status === CONCLUIDA) return;
+
+  // Number("") é 0: sem esta checagem um campo apagado seria gravado como zero
+  if ($("drawer-xp").value === "" || $("drawer-creditos").value === "") {
+    showToast("Preencha XP e Créditos antes de salvar. Créditos pode ser 0.", "error");
+    return;
+  }
 
   // Envia apenas os campos alterados (o PATCH aplica só o que foi enviado)
   const payload = {};
@@ -668,7 +754,8 @@ async function salvarQuest(e) {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
-    showToast("Quest atualizada!", "success");
+    showToast("Quest atualizada.", "success");
+    drawerBase = null; // salvo: o painel volta a mostrar exatamente o que o servidor gravou
     await recarregar();
   } catch (err) {
     notificarErro(err);
@@ -681,7 +768,7 @@ async function removerQuest(questId) {
   try {
     await apiFetch(`/api/quests/${questId}`, { method: "DELETE" });
     if (state.questAberta === questId) fecharDrawer();
-    showToast("Quest removida.", "success");
+    showToast("Quest excluída.", "success");
     await recarregar();
   } catch (err) {
     notificarErro(err);
@@ -699,7 +786,7 @@ async function criarAtributo(e) {
     });
     input.value = "";
     input.blur();
-    showToast("Atributo criado!", "success");
+    showToast("Atributo criado.", "success");
     state.view = `atributo:${novo.id}`;
     salvarView();
     await recarregar();
@@ -714,7 +801,7 @@ async function removerAtributo() {
   if (!confirm(`Excluir o atributo "${attr.nome}"?`)) return;
   try {
     await apiFetch(`/api/atributos/${attr.id}`, { method: "DELETE" });
-    showToast("Atributo removido.", "success");
+    showToast("Atributo excluído.", "success");
     state.view = "todas";
     salvarView();
     await recarregar();
@@ -743,17 +830,22 @@ async function criarRecompensa(e) {
     descricao: $("recompensa-descricao").value.trim() || null,
   };
 
+  if (enviando.has("recompensa")) return;
+  enviando.add("recompensa");
   try {
-    await apiFetch("/api/recompensas", {
+    const criada = await apiFetch("/api/recompensas", {
       method: "POST",
       body: JSON.stringify(payload),
     });
     e.target.reset();
-    showToast("Item adicionado à Loja!", "success");
+    state.recemCriada = `recompensa:${criada.id}`;
+    showToast("Recompensa adicionada.", "success");
     await recarregar({ loja: true });
     $("recompensa-titulo").focus();
   } catch (err) {
     notificarErro(err);
+  } finally {
+    enviando.delete("recompensa");
   }
 }
 
@@ -761,7 +853,7 @@ async function removerRecompensa(recId, titulo) {
   if (!confirm(`Excluir a recompensa "${titulo}" da loja?`)) return;
   try {
     await apiFetch(`/api/recompensas/${recId}`, { method: "DELETE" });
-    showToast("Recompensa removida da loja.", "success");
+    showToast("Recompensa excluída.", "success");
     await recarregar({ loja: true });
   } catch (err) {
     notificarErro(err);
@@ -769,16 +861,21 @@ async function removerRecompensa(recId, titulo) {
 }
 
 async function editarNome() {
-  const atual = state.perfil ? state.perfil.nome : "Aventureiro";
+  const atual = state.perfil ? state.perfil.nome : "Herói";
   const novoNome = prompt("Digite o novo nome do personagem:", atual);
-  if (!novoNome || novoNome.trim().length < 2) return;
+  if (novoNome === null) return; // cancelou
+  const tamanho = novoNome.trim().length;
+  if (tamanho < 2 || tamanho > 100) {
+    showToast("O nome precisa ter de 2 a 100 caracteres.", "error");
+    return;
+  }
 
   try {
     await apiFetch("/api/perfil", {
       method: "PATCH",
       body: JSON.stringify({ nome: novoNome.trim() }),
     });
-    showToast("Nome atualizado!", "success");
+    showToast("Nome atualizado.", "success");
     await carregarPerfil();
   } catch (err) {
     notificarErro(err);
@@ -887,7 +984,7 @@ async function confirmarReset() {
       body: JSON.stringify({ limpar_quests_concluidas: $("reset-limpar-concluidas").checked }),
     });
     $("modal-reset").close();
-    showToast("Progresso resetado. Nova jornada começando!", "success");
+    showToast("Progresso resetado. Nova jornada começando.", "success");
     await recarregar({ loja: true });
   } catch (err) {
     botao.disabled = false;
@@ -911,6 +1008,8 @@ function abrirSidebar(aberta) {
   $("app").classList.toggle("sidebar-open", aberta);
   $("sidebar-overlay").hidden = !aberta;
   $("btn-menu").setAttribute("aria-expanded", String(aberta));
+  // No celular o menu fechado fica invisível: o foco não pode ficar preso lá dentro
+  if (!aberta && $("sidebar").contains(document.activeElement)) $("btn-menu").focus();
 }
 
 async function navegar(view) {
@@ -969,6 +1068,10 @@ function setupEventos() {
   });
 
   $("form-recompensa").addEventListener("submit", criarRecompensa);
+  ["quick-dificuldade", "drawer-dificuldade"].forEach((id) => {
+    $(id).addEventListener("keydown", (e) => navegarSegmented($(id), e));
+  });
+  marcarSegmented($("quick-dificuldade"), state.dificuldadeRapida);
 
   // Drawer
   $("drawer-form").addEventListener("submit", salvarQuest);

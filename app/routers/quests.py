@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -16,6 +16,7 @@ from app.schemas.quest import (
     QuestOut,
     QuestUpdate,
 )
+from app.schemas.tipos import MAIOR_INTEIRO
 
 router = APIRouter(prefix="/api", tags=["Quests e Histórico de XP"])
 
@@ -40,8 +41,9 @@ def _quest_to_out(quest: Quest) -> QuestOut:
 @router.get("/quests", response_model=list[QuestOut])
 def listar_quests(
     status_filtro: Optional[StatusQuest] = Query(default=None, alias="status"),
-    atributo_id: Optional[int] = Query(default=None, gt=0),
+    atributo_id: Optional[int] = Query(default=None, gt=0, le=MAIOR_INTEIRO),
     limit: int = Query(default=100, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=MAIOR_INTEIRO),
     db: Session = Depends(get_db),
 ):
     """
@@ -60,7 +62,8 @@ def listar_quests(
     if atributo_id is not None:
         stmt = stmt.where(Quest.atributo_id == atributo_id)
 
-    stmt = stmt.order_by(Quest.status.asc(), Quest.criada_em.desc()).limit(limit)
+    stmt = stmt.order_by(Quest.status.asc(), Quest.criada_em.desc(), Quest.id.desc())
+    stmt = stmt.limit(limit).offset(offset)
     quests = db.scalars(stmt).all()
     return [_quest_to_out(q) for q in quests]
 
@@ -68,7 +71,8 @@ def listar_quests(
 @router.post("/quests", response_model=QuestOut, status_code=status.HTTP_201_CREATED)
 def criar_quest(payload: QuestCreate, db: Session = Depends(get_db)):
     """Cria uma nova quest vinculada a um atributo existente do personagem."""
-    user = _get_current_user(db)
+    # A trava impede que o atributo seja excluído entre a verificação e a inserção
+    user = _get_current_user(db, lock=True)
     atributo = db.scalar(
         select(Atributo).where(
             Atributo.id == payload.atributo_id,
@@ -92,8 +96,8 @@ def criar_quest(payload: QuestCreate, db: Session = Depends(get_db)):
     nova_quest = Quest(
         user_id=user.id,
         atributo_id=atributo.id,
-        titulo=payload.titulo.strip(),
-        descricao=payload.descricao.strip() if payload.descricao else None,
+        titulo=payload.titulo,
+        descricao=payload.descricao or None,
         dificuldade=payload.dificuldade,
         status=StatusQuest.PENDENTE,
         recompensa_xp=recompensa_xp,
@@ -107,7 +111,11 @@ def criar_quest(payload: QuestCreate, db: Session = Depends(get_db)):
 
 
 @router.patch("/quests/{quest_id}", response_model=QuestOut)
-def editar_quest(quest_id: int, payload: QuestUpdate, db: Session = Depends(get_db)):
+def editar_quest(
+    payload: QuestUpdate,
+    quest_id: int = Path(gt=0, le=MAIOR_INTEIRO),
+    db: Session = Depends(get_db),
+):
     """
     Edita parcialmente uma quest pendente (título, descrição, dificuldade, atributo e recompensas).
     Trava a linha do usuário (FOR UPDATE) para não competir com a conclusão simultânea da quest.
@@ -148,17 +156,10 @@ def editar_quest(quest_id: int, payload: QuestUpdate, db: Session = Depends(get_
         quest.atributo = atributo
 
     if dados.get("titulo") is not None:
-        titulo = dados["titulo"].strip()
-        if len(titulo) < 2:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="O título deve ter ao menos 2 caracteres.",
-            )
-        quest.titulo = titulo
+        quest.titulo = dados["titulo"]
 
     if "descricao" in dados:
-        descricao = (dados["descricao"] or "").strip()
-        quest.descricao = descricao or None
+        quest.descricao = dados["descricao"] or None
 
     nova_dificuldade = dados.get("dificuldade")
     if nova_dificuldade is not None and nova_dificuldade != quest.dificuldade:
@@ -181,7 +182,10 @@ def editar_quest(quest_id: int, payload: QuestUpdate, db: Session = Depends(get_
 
 
 @router.patch("/quests/{quest_id}/concluir", response_model=QuestConclusaoOut)
-def concluir_quest(quest_id: int, db: Session = Depends(get_db)):
+def concluir_quest(
+    quest_id: int = Path(gt=0, le=MAIOR_INTEIRO),
+    db: Session = Depends(get_db),
+):
     """
     Conclui uma quest pendente em uma única transação atômica:
     1. Marca a quest como 'concluída' e registra a data/hora;
@@ -259,9 +263,13 @@ def concluir_quest(quest_id: int, db: Session = Depends(get_db)):
 
 
 @router.delete("/quests/{quest_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remover_quest(quest_id: int, db: Session = Depends(get_db)):
+def remover_quest(
+    quest_id: int = Path(gt=0, le=MAIOR_INTEIRO),
+    db: Session = Depends(get_db),
+):
     """Remove uma quest pelo ID."""
-    user = _get_current_user(db)
+    # Trava o usuário para não excluir a quest no meio de uma conclusão ou edição
+    user = _get_current_user(db, lock=True)
     quest = db.scalar(
         select(Quest).where(Quest.id == quest_id, Quest.user_id == user.id)
     )

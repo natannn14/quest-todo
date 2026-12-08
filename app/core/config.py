@@ -1,8 +1,15 @@
 from typing import Optional
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
+
+
+# Valores publicados no .env.example: qualquer pessoa os conhece
+VALORES_DE_EXEMPLO = {
+    "AUTH_PASSWORD": "troque_por_uma_senha_forte",
+    "AUTH_SECRET_KEY": "gere_uma_chave_aleatoria_com_no_minimo_32_caracteres",
+}
 
 
 class Settings(BaseSettings):
@@ -50,6 +57,16 @@ class Settings(BaseSettings):
         """Trata DATABASE_URL vazia como ausente."""
         if isinstance(valor, str) and not valor.strip():
             return None
+        return valor
+
+    @field_validator("AUTH_PASSWORD", "AUTH_SECRET_KEY")
+    @classmethod
+    def _recusa_valor_de_exemplo(cls, valor: str, info: ValidationInfo) -> str:
+        if valor == VALORES_DE_EXEMPLO[info.field_name]:
+            raise ValueError(
+                f"{info.field_name} ainda é o valor de exemplo do .env.example. "
+                "Defina um valor seu antes de iniciar a API."
+            )
         return valor
 
     @property
