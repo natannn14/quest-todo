@@ -88,7 +88,7 @@ def resgatar_recompensa(
         recompensa=recompensa,
         creditos_gastos=recompensa.custo_creditos,
         saldo_restante=user.creditos_lazer,
-        mensagem=f"Recompensa '{recompensa.titulo}' resgatada com sucesso!",
+        mensagem=f"Recompensa '{recompensa.titulo}' resgatada.",
     )
 
 

@@ -155,7 +155,7 @@ function renderPlayerCard() {
 
   $("hud-proxima-patente").textContent = p.proxima_patente
     ? `Faltam ${p.xp_para_proxima_patente} XP p/ ${p.proxima_patente}`
-    : "Patente máxima!";
+    : "Patente máxima";
 }
 
 function renderSidebar() {
@@ -333,7 +333,7 @@ function renderQuests() {
         "Escreva uma tarefa no campo acima e pressione Enter. Ao concluir, você ganha XP e créditos."
       );
     } else {
-      renderEmpty(empty, "Tudo em dia! 🎉", "Todas as quests desta lista foram concluídas.");
+      renderEmpty(empty, "Tudo em dia 🎉", "Todas as quests desta lista foram concluídas.");
     }
   }
 }
@@ -660,11 +660,11 @@ async function concluirQuest(questId) {
       esperar(550),
     ]);
 
-    let msg = `+${res.xp_ganho} XP e +${res.creditos_ganhos} créditos!`;
+    let msg = `+${res.xp_ganho} XP e +${res.creditos_ganhos} créditos.`;
     if (res.subiu_nivel_usuario) {
-      msg += ` 🎉 Subiu para o Nível ${res.novo_nivel_usuario}!`;
+      msg += ` 🎉 Subiu para o Nível ${res.novo_nivel_usuario}.`;
     } else if (res.subiu_nivel_atributo) {
-      msg += ` ${res.quest.atributo_nome} subiu para o Nv. ${res.novo_nivel_atributo}!`;
+      msg += ` ${res.quest.atributo_nome} subiu para o Nv. ${res.novo_nivel_atributo}.`;
     }
     showToast(msg, "success");
 
@@ -708,7 +708,7 @@ async function criarQuestRapida(e) {
     });
     $("quick-titulo").value = "";
     state.recemCriada = `quest:${criada.id}`;
-    showToast("Quest adicionada!", "success");
+    showToast("Quest adicionada.", "success");
     await recarregar();
     $("quick-titulo").focus();
   } catch (err) {
@@ -754,7 +754,7 @@ async function salvarQuest(e) {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
-    showToast("Quest atualizada!", "success");
+    showToast("Quest atualizada.", "success");
     drawerBase = null; // salvo: o painel volta a mostrar exatamente o que o servidor gravou
     await recarregar();
   } catch (err) {
@@ -768,7 +768,7 @@ async function removerQuest(questId) {
   try {
     await apiFetch(`/api/quests/${questId}`, { method: "DELETE" });
     if (state.questAberta === questId) fecharDrawer();
-    showToast("Quest removida.", "success");
+    showToast("Quest excluída.", "success");
     await recarregar();
   } catch (err) {
     notificarErro(err);
@@ -786,7 +786,7 @@ async function criarAtributo(e) {
     });
     input.value = "";
     input.blur();
-    showToast("Atributo criado!", "success");
+    showToast("Atributo criado.", "success");
     state.view = `atributo:${novo.id}`;
     salvarView();
     await recarregar();
@@ -801,7 +801,7 @@ async function removerAtributo() {
   if (!confirm(`Excluir o atributo "${attr.nome}"?`)) return;
   try {
     await apiFetch(`/api/atributos/${attr.id}`, { method: "DELETE" });
-    showToast("Atributo removido.", "success");
+    showToast("Atributo excluído.", "success");
     state.view = "todas";
     salvarView();
     await recarregar();
@@ -839,7 +839,7 @@ async function criarRecompensa(e) {
     });
     e.target.reset();
     state.recemCriada = `recompensa:${criada.id}`;
-    showToast("Item adicionado à Loja!", "success");
+    showToast("Recompensa adicionada.", "success");
     await recarregar({ loja: true });
     $("recompensa-titulo").focus();
   } catch (err) {
@@ -853,7 +853,7 @@ async function removerRecompensa(recId, titulo) {
   if (!confirm(`Excluir a recompensa "${titulo}" da loja?`)) return;
   try {
     await apiFetch(`/api/recompensas/${recId}`, { method: "DELETE" });
-    showToast("Recompensa removida da loja.", "success");
+    showToast("Recompensa excluída.", "success");
     await recarregar({ loja: true });
   } catch (err) {
     notificarErro(err);
@@ -875,7 +875,7 @@ async function editarNome() {
       method: "PATCH",
       body: JSON.stringify({ nome: novoNome.trim() }),
     });
-    showToast("Nome atualizado!", "success");
+    showToast("Nome atualizado.", "success");
     await carregarPerfil();
   } catch (err) {
     notificarErro(err);
@@ -984,7 +984,7 @@ async function confirmarReset() {
       body: JSON.stringify({ limpar_quests_concluidas: $("reset-limpar-concluidas").checked }),
     });
     $("modal-reset").close();
-    showToast("Progresso resetado. Nova jornada começando!", "success");
+    showToast("Progresso resetado. Nova jornada começando.", "success");
     await recarregar({ loja: true });
   } catch (err) {
     botao.disabled = false;
