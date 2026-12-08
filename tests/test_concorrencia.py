@@ -76,3 +76,13 @@ def test_excluir_e_concluir_ao_mesmo_tempo_nunca_da_500(logado, rodada):
         excluir = executor.submit(logado.delete, f"/api/quests/{quest['id']}")
     assert concluir.result().status_code in (200, 404)
     assert excluir.result().status_code == 204
+
+
+def test_excluir_atributo_e_criar_quest_nele_nunca_da_500(logado):
+    for rodada in range(8):
+        atributo = logado.post("/api/atributos", json={"nome": f"Corrida {rodada}"}).json()["id"]
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            criar = executor.submit(logado.post, "/api/quests", json={"titulo": "abc", "atributo_id": atributo})
+            excluir = executor.submit(logado.delete, f"/api/atributos/{atributo}")
+        # Ou a quest chega primeiro e a exclusão é recusada, ou o atributo some e a quest não é criada
+        assert (criar.result().status_code, excluir.result().status_code) in [(201, 409), (404, 204)]

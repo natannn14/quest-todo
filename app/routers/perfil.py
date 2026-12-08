@@ -189,7 +189,8 @@ def remover_atributo(
     db: Session = Depends(get_db),
 ):
     """Remove um atributo, desde que não possua quests vinculadas."""
-    user = _get_current_user(db)
+    # Mesma trava de criar_quest: ninguém vincula uma quest enquanto o atributo é excluído
+    user = _get_current_user(db, lock=True)
     atributo = db.scalar(
         select(Atributo).where(
             Atributo.id == atributo_id,

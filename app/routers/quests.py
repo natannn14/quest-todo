@@ -71,7 +71,8 @@ def listar_quests(
 @router.post("/quests", response_model=QuestOut, status_code=status.HTTP_201_CREATED)
 def criar_quest(payload: QuestCreate, db: Session = Depends(get_db)):
     """Cria uma nova quest vinculada a um atributo existente do personagem."""
-    user = _get_current_user(db)
+    # A trava impede que o atributo seja excluído entre a verificação e a inserção
+    user = _get_current_user(db, lock=True)
     atributo = db.scalar(
         select(Atributo).where(
             Atributo.id == payload.atributo_id,
