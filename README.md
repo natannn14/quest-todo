@@ -53,6 +53,8 @@ No `.env`, defina `AUTH_EMAIL`, `AUTH_PASSWORD` e uma `AUTH_SECRET_KEY` aleatór
 python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
+A API não inicia enquanto a senha ou a chave forem as do `.env.example`.
+
 Se trocar a `POSTGRES_PASSWORD`, troque também a senha dentro da `DATABASE_URL`. Depois:
 
 ```bash
