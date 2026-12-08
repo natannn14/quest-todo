@@ -19,3 +19,6 @@ Thumbs.db
 
 # Testes
 .pytest_cache/
+
+# Backups do banco (contêm dados pessoais)
+*.dump
