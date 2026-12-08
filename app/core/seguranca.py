@@ -68,7 +68,8 @@ def criar_token_sessao() -> str:
 
 def validar_token_sessao(token: str | None) -> str | None:
     """Retorna o e-mail da sessão se o token for autêntico, não expirado e do usuário atual."""
-    if not token or token.count(".") != 1:
+    # Um token legítimo é só ASCII (base64); qualquer outra coisa foi adulterada
+    if not token or not token.isascii() or token.count(".") != 1:
         return None
     conteudo, assinatura = token.split(".")
     if not secrets.compare_digest(assinatura.encode("ascii", "ignore"), _assinar(conteudo).encode("ascii")):
