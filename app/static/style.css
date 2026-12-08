@@ -1394,6 +1394,11 @@ body.login-ativo .app {
   transform: scale(0.97);
 }
 
+/* A lixeira da linha também aparece com fade: as duas transições precisam coexistir */
+.icon-btn.task-del {
+  transition: opacity 0.15s ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
 /* O campo de texto não tem borda própria: o foco do teclado aparece no cartão */
 .quick-add-main:focus-within {
   box-shadow: inset 0 -2px 0 var(--accent);
