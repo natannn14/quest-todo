@@ -1399,6 +1399,30 @@ body.login-ativo .app {
   transition: opacity 0.15s ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
+.new-list:focus-within {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* No escuro o azul base sobre o fundo suave não atinge o contraste mínimo */
+:root[data-theme="dark"] .rank-pill {
+  color: var(--accent-hover);
+}
+
+/* Área de toque de 44px sem mudar o tamanho do círculo */
+.check {
+  position: relative;
+}
+
+.check::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+.check:disabled::after {
+  content: none;
+}
+
 /* O campo de texto não tem borda própria: o foco do teclado aparece no cartão */
 .quick-add-main:focus-within {
   box-shadow: inset 0 -2px 0 var(--accent);
@@ -1472,12 +1496,16 @@ body.login-ativo .app {
     width: min(300px, 85vw);
     z-index: 50;
     transform: translateX(-105%);
-    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    /* invisível quando fechado (sai da ordem do Tab), só depois de terminar de deslizar */
+    visibility: hidden;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.25s;
     box-shadow: var(--shadow-lg);
   }
 
   .app.sidebar-open .sidebar {
     transform: none;
+    visibility: visible;
+    transition-delay: 0s;
   }
 
   .sidebar-overlay {

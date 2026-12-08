@@ -463,7 +463,20 @@ function marcarSegmented(container, valor) {
     const ativo = b.dataset.dif === valor;
     b.classList.toggle("active", ativo);
     b.setAttribute("aria-checked", String(ativo));
+    b.tabIndex = ativo ? 0 : -1; // grupo de rádio: um Tab entra, as setas escolhem
   });
+}
+
+function navegarSegmented(container, e) {
+  const passo = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  const atual = e.target.closest("button[data-dif]");
+  if (!passo || !atual) return;
+  e.preventDefault();
+  const botoes = [...container.querySelectorAll("button[data-dif]")];
+  const destino = botoes[(botoes.indexOf(atual) + passo + botoes.length) % botoes.length];
+  if (destino.disabled) return;
+  destino.click();
+  destino.focus();
 }
 
 // ==========================================================================
@@ -543,11 +556,17 @@ function abrirDrawer(questId) {
 
 function fecharDrawer() {
   const estavaAberto = !$("drawer").hidden;
+  const idAberto = state.questAberta;
   state.questAberta = null;
   $("drawer").hidden = true;
   document.querySelectorAll(".task.selected").forEach((li) => li.classList.remove("selected"));
-  if (estavaAberto && drawerOrigem && document.contains(drawerOrigem)) {
-    drawerOrigem.focus();
+  if (estavaAberto) {
+    // Depois de salvar, a lista é redesenhada: procura a linha nova da mesma quest
+    const origem =
+      drawerOrigem && document.contains(drawerOrigem)
+        ? drawerOrigem
+        : document.querySelector(`.task[data-id="${idAberto}"]`);
+    if (origem) origem.focus();
   }
   drawerOrigem = null;
   drawerBase = null;
@@ -977,6 +996,8 @@ function abrirSidebar(aberta) {
   $("app").classList.toggle("sidebar-open", aberta);
   $("sidebar-overlay").hidden = !aberta;
   $("btn-menu").setAttribute("aria-expanded", String(aberta));
+  // No celular o menu fechado fica invisível: o foco não pode ficar preso lá dentro
+  if (!aberta && $("sidebar").contains(document.activeElement)) $("btn-menu").focus();
 }
 
 async function navegar(view) {
@@ -1035,6 +1056,10 @@ function setupEventos() {
   });
 
   $("form-recompensa").addEventListener("submit", criarRecompensa);
+  ["quick-dificuldade", "drawer-dificuldade"].forEach((id) => {
+    $(id).addEventListener("keydown", (e) => navegarSegmented($(id), e));
+  });
+  marcarSegmented($("quick-dificuldade"), state.dificuldadeRapida);
 
   // Drawer
   $("drawer-form").addEventListener("submit", salvarQuest);
