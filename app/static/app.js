@@ -680,6 +680,12 @@ async function salvarQuest(e) {
   const q = state.quests.find((x) => x.id === state.questAberta);
   if (!q || q.status === CONCLUIDA) return;
 
+  // Number("") é 0: sem esta checagem um campo apagado seria gravado como zero
+  if ($("drawer-xp").value === "" || $("drawer-creditos").value === "") {
+    showToast("Preencha XP e Créditos antes de salvar. Créditos pode ser 0.", "error");
+    return;
+  }
+
   // Envia apenas os campos alterados (o PATCH aplica só o que foi enviado)
   const payload = {};
   const titulo = $("drawer-titulo").value.trim();

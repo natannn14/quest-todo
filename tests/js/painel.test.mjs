@@ -59,3 +59,13 @@ test("reabrir o painel começa dos dados salvos", () => {
   app.rodar("fecharDrawer(); abrirDrawer(1)");
   assert.equal(app.$("drawer-descricao").value, "");
 });
+
+for (const campo of ["drawer-xp", "drawer-creditos"]) {
+  test(`salvar com ${campo} vazio avisa e não grava zero`, async () => {
+    const app = comPainelAberto();
+    app.$(campo).value = "";
+    await app.contexto.salvarQuest({ preventDefault() {} });
+    assert.deepEqual(app.requisicoes, []);
+    assert.deepEqual(app.toasts(), ["Preencha XP e Créditos antes de salvar. Créditos pode ser 0."]);
+  });
+}
