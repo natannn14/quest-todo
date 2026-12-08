@@ -70,3 +70,19 @@ def test_com_um_proxy_vale_o_ip_que_o_proxy_acrescentou(cliente, monkeypatch):
         json={"email": EMAIL, "senha": SENHA},
         headers={"X-Forwarded-For": "203.0.113.8"},
     ).status_code == 200
+
+
+# Um Host malformado já fez o Starlette informar um caminho diferente do realmente pedido
+# (GHSA-86qp-5c8j-p5mr): os middlewares precisam decidir pelo caminho que o roteador usa.
+HOST_MALFORMADO = {"Host": "exemplo/outro?x="}
+
+
+@pytest.mark.parametrize("metodo, rota", [("get", "/api/perfil"), ("post", "/api/perfil/reset"), ("get", "/api/quests")])
+def test_host_malformado_nao_contorna_o_login(cliente, metodo, rota):
+    assert getattr(cliente, metodo)(rota, headers=HOST_MALFORMADO).status_code == 401
+
+
+def test_host_malformado_nao_contorna_o_limite_de_login(cliente):
+    errado = {"email": EMAIL, "senha": "senha-errada"}
+    status = [cliente.post("/api/auth/login", json=errado, headers=HOST_MALFORMADO).status_code for _ in range(6)]
+    assert status == [401] * 5 + [429]
