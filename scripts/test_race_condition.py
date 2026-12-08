@@ -1,7 +1,11 @@
 """
 Script temporário para testar prevenção de Race Condition (TOCTOU).
-Dispara 15 requisições simultâneas contra a API local (http://localhost:8000)
-usando apenas bibliotecas nativas do Python.
+Dispara 15 requisições simultâneas contra uma API local usando apenas
+bibliotecas nativas do Python.
+
+ATENÇÃO: o teste GRAVA dados (cria quest, ganha XP ou gasta créditos) na API
+apontada. O padrão é http://localhost:8000; para usar outra, passe --url ou
+defina BASE_URL.
 
 A API exige login: as credenciais vêm das variáveis de ambiente AUTH_EMAIL e
 AUTH_PASSWORD (as mesmas do .env). Exemplo carregando o .env no shell:
@@ -11,6 +15,7 @@ Uso:
   python scripts/test_race_condition.py
   python scripts/test_race_condition.py --mode recompensa --id 1
   python scripts/test_race_condition.py --mode quest --id 1
+  python scripts/test_race_condition.py --url http://localhost:8001
 """
 
 import argparse
@@ -21,7 +26,7 @@ import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
-BASE_URL = "http://localhost:8000"
+BASE_URL = os.environ.get("BASE_URL", "http://localhost:8000")
 TOTAL_REQUISICOES = 15
 COOKIE_SESSAO = ""
 
@@ -90,10 +95,13 @@ def criar_quest_de_teste() -> int:
 
 
 def main() -> None:
+    global BASE_URL
     parser = argparse.ArgumentParser(description="Teste de concorrência (TOCTOU)")
     parser.add_argument("--mode", choices=["quest", "recompensa"], default="quest")
     parser.add_argument("--id", type=int, default=None, help="ID da quest ou recompensa")
+    parser.add_argument("--url", default=BASE_URL, help="endereço da API (padrão: %(default)s)")
     args = parser.parse_args()
+    BASE_URL = args.url.rstrip("/")
     fazer_login()
 
     if args.mode == "quest":
