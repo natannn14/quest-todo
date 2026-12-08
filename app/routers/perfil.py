@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
@@ -15,6 +15,7 @@ from app.schemas.perfil import (
     UserPerfilOut,
     UserUpdate,
 )
+from app.schemas.tipos import MAIOR_INTEIRO
 
 router = APIRouter(prefix="/api", tags=["Perfil, Atributos e Ranking"])
 
@@ -99,7 +100,7 @@ def obter_perfil(db: Session = Depends(get_db)):
 def atualizar_perfil(payload: UserUpdate, db: Session = Depends(get_db)):
     """Atualiza parcialmente o perfil do personagem (neste MVP, apenas o nome)."""
     user = _get_current_user(db, load_atributos=True)
-    user.nome = payload.nome.strip()
+    user.nome = payload.nome
     db.commit()
     db.refresh(user)
     return _build_perfil_out(db, user)
@@ -159,7 +160,7 @@ def listar_atributos(db: Session = Depends(get_db)):
 def criar_atributo(payload: AtributoCreate, db: Session = Depends(get_db)):
     """Cria um novo atributo para o personagem, evitando nomes duplicados."""
     user = _get_current_user(db)
-    nome_limpo = payload.nome.strip()
+    nome_limpo = payload.nome
 
     duplicado = db.scalar(
         select(Atributo).where(
@@ -181,7 +182,10 @@ def criar_atributo(payload: AtributoCreate, db: Session = Depends(get_db)):
 
 
 @router.delete("/atributos/{atributo_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remover_atributo(atributo_id: int, db: Session = Depends(get_db)):
+def remover_atributo(
+    atributo_id: int = Path(gt=0, le=MAIOR_INTEIRO),
+    db: Session = Depends(get_db),
+):
     """Remove um atributo, desde que não possua quests vinculadas."""
     user = _get_current_user(db)
     atributo = db.scalar(

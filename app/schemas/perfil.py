@@ -3,10 +3,12 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.tipos import texto
+
 
 class AtributoCreate(BaseModel):
     """Schema de entrada (JSON) para criar um novo Atributo."""
-    nome: str = Field(..., min_length=2, max_length=60, examples=["Redes"])
+    nome: texto(2, 60) = Field(..., examples=["Redes"])
 
 
 class AtributoOut(BaseModel):
@@ -40,7 +42,7 @@ class RankingOut(BaseModel):
 
 class UserUpdate(BaseModel):
     """Schema de entrada (JSON) para atualizar o nome do personagem."""
-    nome: str = Field(..., min_length=2, max_length=100, examples=["Natã"])
+    nome: texto(2, 100) = Field(..., examples=["Natã"])
 
 
 class ResetProgressoIn(BaseModel):

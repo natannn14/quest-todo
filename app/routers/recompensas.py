@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -6,6 +6,7 @@ from app.db.database import get_db
 from app.db.models import Recompensa
 from app.routers.perfil import _get_current_user
 from app.schemas.recompensa import RecompensaCreate, RecompensaOut, ResgateOut
+from app.schemas.tipos import MAIOR_INTEIRO
 
 router = APIRouter(prefix="/api", tags=["Loja de Recompensas"])
 
@@ -32,8 +33,8 @@ def criar_recompensa(payload: RecompensaCreate, db: Session = Depends(get_db)):
     user = _get_current_user(db)
     nova_recompensa = Recompensa(
         user_id=user.id,
-        titulo=payload.titulo.strip(),
-        descricao=payload.descricao.strip() if payload.descricao else None,
+        titulo=payload.titulo,
+        descricao=payload.descricao or None,
         custo_creditos=payload.custo_creditos,
         vezes_resgatada=0,
     )
@@ -44,7 +45,10 @@ def criar_recompensa(payload: RecompensaCreate, db: Session = Depends(get_db)):
 
 
 @router.post("/recompensas/{recompensa_id}/resgatar", response_model=ResgateOut)
-def resgatar_recompensa(recompensa_id: int, db: Session = Depends(get_db)):
+def resgatar_recompensa(
+    recompensa_id: int = Path(gt=0, le=MAIOR_INTEIRO),
+    db: Session = Depends(get_db),
+):
     """
     Resgata um item da loja descontando seu custo do saldo de creditos_lazer do usuário.
     Retorna 400 Bad Request se o saldo for insuficiente.
@@ -89,7 +93,10 @@ def resgatar_recompensa(recompensa_id: int, db: Session = Depends(get_db)):
 
 
 @router.delete("/recompensas/{recompensa_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remover_recompensa(recompensa_id: int, db: Session = Depends(get_db)):
+def remover_recompensa(
+    recompensa_id: int = Path(gt=0, le=MAIOR_INTEIRO),
+    db: Session = Depends(get_db),
+):
     """Remove uma recompensa da loja pessoal."""
     user = _get_current_user(db)
     recompensa = db.scalar(

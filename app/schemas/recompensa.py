@@ -3,13 +3,14 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.tipos import texto
+
 
 class RecompensaCreate(BaseModel):
     """Schema de entrada (JSON) para cadastrar um item na Loja de Lazer."""
-    titulo: str = Field(..., min_length=2, max_length=120, examples=["1h de Jogo"])
-    descricao: Optional[str] = Field(
+    titulo: texto(2, 120) = Field(..., examples=["1h de Jogo"])
+    descricao: Optional[texto(maximo=500)] = Field(
         default=None,
-        max_length=500,
         examples=["Uma hora livre jogando RPG sem culpa"],
     )
     custo_creditos: int = Field(..., ge=1, le=10000, examples=[30])

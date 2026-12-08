@@ -4,6 +4,7 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.models import DificuldadeQuest, StatusQuest
+from app.schemas.tipos import IdBanco, texto
 
 
 class QuestCreate(BaseModel):
@@ -12,14 +13,13 @@ class QuestCreate(BaseModel):
     Se recompensa_xp ou recompensa_creditos forem omitidos, o back-end
     preenche automaticamente com os valores padrão da dificuldade.
     """
-    titulo: str = Field(..., min_length=2, max_length=150, examples=["Configurar firewall UFW"])
-    descricao: Optional[str] = Field(
+    titulo: texto(2, 150) = Field(..., examples=["Configurar firewall UFW"])
+    descricao: Optional[texto(maximo=1000)] = Field(
         default=None,
-        max_length=1000,
         examples=["Liberar apenas portas 22, 80 e 443 no Ubuntu Server"],
     )
     dificuldade: DificuldadeQuest = Field(default=DificuldadeQuest.MEDIA)
-    atributo_id: int = Field(..., gt=0, examples=[1])
+    atributo_id: IdBanco = Field(..., examples=[1])
     recompensa_xp: Optional[int] = Field(default=None, ge=1, le=5000)
     recompensa_creditos: Optional[int] = Field(default=None, ge=0, le=5000)
 
@@ -29,10 +29,10 @@ class QuestUpdate(BaseModel):
     Schema de entrada (JSON) para editar parcialmente uma Quest pendente.
     Todos os campos são opcionais: apenas os enviados no JSON são aplicados.
     """
-    titulo: Optional[str] = Field(default=None, min_length=2, max_length=150)
-    descricao: Optional[str] = Field(default=None, max_length=1000)
+    titulo: Optional[texto(2, 150)] = None
+    descricao: Optional[texto(maximo=1000)] = None
     dificuldade: Optional[DificuldadeQuest] = None
-    atributo_id: Optional[int] = Field(default=None, gt=0)
+    atributo_id: Optional[IdBanco] = None
     recompensa_xp: Optional[int] = Field(default=None, ge=1, le=5000)
     recompensa_creditos: Optional[int] = Field(default=None, ge=0, le=5000)
 
