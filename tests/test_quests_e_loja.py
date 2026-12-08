@@ -58,3 +58,26 @@ def test_reset_zera_o_progresso_e_preserva_quests_pendentes(logado):
     assert (resposta.json()["xp_total"], resposta.json()["creditos_lazer"]) == (0, 0)
     assert [q["titulo"] for q in logado.get("/api/quests").json()] == ["Pendente"]
     assert logado.get("/api/historico").json() == []
+
+
+def test_quest_concluida_nao_pode_ser_editada(logado):
+    quest = criar_quest(logado)
+    logado.patch(f"/api/quests/{quest['id']}/concluir")
+
+    resposta = logado.patch(f"/api/quests/{quest['id']}", json={"recompensa_xp": 5000})
+    assert resposta.status_code == 409
+    assert logado.get("/api/quests").json()[0]["recompensa_xp"] == 50
+
+
+def test_atributo_com_quests_nao_pode_ser_excluido(logado):
+    quest = criar_quest(logado)
+    resposta = logado.delete(f"/api/atributos/{quest['atributo_id']}")
+
+    assert resposta.status_code == 409
+    assert "quests vinculadas" in resposta.json()["detail"]
+
+
+def test_mudar_a_dificuldade_recalcula_as_recompensas(logado):
+    quest = criar_quest(logado)  # Média: 50 XP e 25 créditos
+    editada = logado.patch(f"/api/quests/{quest['id']}", json={"dificuldade": "Difícil"}).json()
+    assert (editada["recompensa_xp"], editada["recompensa_creditos"]) == (100, 60)

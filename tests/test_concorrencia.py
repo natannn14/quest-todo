@@ -86,3 +86,29 @@ def test_excluir_atributo_e_criar_quest_nele_nunca_da_500(logado):
             excluir = executor.submit(logado.delete, f"/api/atributos/{atributo}")
         # Ou a quest chega primeiro e a exclusão é recusada, ou o atributo some e a quest não é criada
         assert (criar.result().status_code, excluir.result().status_code) in [(201, 409), (404, 204)]
+
+
+def test_resgate_espera_outra_alteracao_do_saldo(logado):
+    # Sem saldo de propósito: sem a trava, a resposta 400 sairia na hora
+    item = logado.get("/api/recompensas").json()[0]
+    assert assert_espera_a_trava(lambda: logado.post(f"/api/recompensas/{item['id']}/resgatar")) == 400
+
+
+def test_edicao_espera_a_conclusao_em_andamento(logado):
+    quest = criar_quest(logado)
+    rota = f"/api/quests/{quest['id']}"
+    assert assert_espera_a_trava(lambda: logado.patch(rota, json={"titulo": "Novo título"})) == 200
+
+
+def test_reset_espera_a_alteracao_em_andamento(logado):
+    # Personagem zerado: o reset não grava na linha do usuário, só a trava o faz esperar
+    assert assert_espera_a_trava(lambda: logado.post("/api/perfil/reset")) == 200
+
+
+def test_resgates_simultaneos_gastam_o_saldo_uma_unica_vez(logado):
+    quest = criar_quest(logado, dificuldade="Média", recompensa_creditos=30)
+    logado.patch(f"/api/quests/{quest['id']}/concluir")
+    item = logado.get("/api/recompensas").json()[0]  # custa 30
+
+    assert em_paralelo(lambda: logado.post(f"/api/recompensas/{item['id']}/resgatar")) == [200] + [400] * 9
+    assert logado.get("/api/perfil").json()["creditos_lazer"] == 0
